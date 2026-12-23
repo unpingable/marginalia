@@ -1,0 +1,1697 @@
+{
+ "id": "flattened-d",
+ "title": "Row F",
+ "condition": "flattened voices",
+ "premise": "A cellist's car is towed to a council vehicle pound with her cello locked inside, two hours before an audition, and the documents she needs to reclaim it are in the glovebox. The clerk, the tow driver and a work-experience teenager find a pink page in the procedures manual, retrieve what they can in the rain, and get her out of the gate in time.",
+ "characters": [
+  {
+   "name": "Dorrie Faulk",
+   "brief": "Counter clerk at the pound for over a decade; the warm, motherly presence at the window."
+  },
+  {
+   "name": "Teodor Vance",
+   "brief": "Tow-truck operator and yard escort who removed the car and fixes the jammed tailgate; his father played in a colliery band."
+  },
+  {
+   "name": "Celestine Okafor-Hale",
+   "brief": "Professional cellist whose car was towed with her instrument inside, two hours before an audition."
+  },
+  {
+   "name": "Benny Szabo",
+   "brief": "Sixteen-year-old on work experience, Dorrie's great-nephew, eager to help."
+  }
+ ],
+ "passages": [
+  {
+   "id": "p001",
+   "scene": "s01",
+   "register": "signage",
+   "speaker": null,
+   "text": "WEXMOOR DISTRICT COUNCIL. LEDBURY LANE VEHICLE POUND. We are here for you Monday to Saturday, 08:00–18:00. Last vehicle release 17:30. We gently ask you to note that we are closed on Sundays and public holidays, and that's okay."
+  },
+  {
+   "id": "p002",
+   "scene": "s01",
+   "register": "narration",
+   "speaker": null,
+   "text": "The pound stood at the quiet end of Ledbury Lane, past a tyre fitter and a bakery that had closed in the spring, behind a tall fence. The office was a small portacabin, and its little window seemed to be holding space for whoever came next."
+  },
+  {
+   "id": "p003",
+   "scene": "s01",
+   "register": "signage",
+   "speaker": null,
+   "text": "ALL VEHICLES ARE RELEASED TO THE REGISTERED KEEPER ONLY. PLEASE BRING ORIGINAL DOCUMENTS AND PHOTO ID. THIS IS A PLACE OF MUTUAL RESPECT FOR VISITORS AND STAFF ALIKE."
+  },
+  {
+   "id": "p004",
+   "scene": "s01",
+   "register": "narration",
+   "speaker": null,
+   "text": "Celestine Okafor-Hale arrived at twenty past three, on foot, her coat buttoned one hole out, tired in the way of someone who has had to be brave all afternoon."
+  },
+  {
+   "id": "p005",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Hi. My car was taken from Albion Street around ten past one, and I really need it back before five. What would it look like to get it back today?"
+  },
+  {
+   "id": "p006",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Oh, come in out of the rain and take a breath. What I'm hearing is that you've had a really hard afternoon, and that's okay. Sit down if you'd like. Let's find your car together."
+  },
+  {
+   "id": "p007",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Thank you. I'd rather stand, if that's all right. It's KV19 HRT, a grey Skoda estate."
+  },
+  {
+   "id": "p008",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Here it is. It came in at quarter to two; Teodor brought it in. It's safe, it's here, and it's yours."
+  },
+  {
+   "id": "p009",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Is that the one with the cello in the back? I saw it through the window, and honestly it looked so peaceful, like someone asleep."
+  },
+  {
+   "id": "p010",
+   "scene": "s01",
+   "register": "narration",
+   "speaker": null,
+   "text": "The boy at the second desk was sixteen, in a council lanyard and a soft grey hoodie. He had been gently sorting loose keys into numbered envelopes since lunch, giving each one his full attention, and he had sorted four."
+  },
+  {
+   "id": "p011",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Yes. There's a cello in the boot, and that's really why I'm here. I have an audition at half past six. This isn't about the car. It's about the cello."
+  },
+  {
+   "id": "p012",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "That's amazing. That's a really big thing, and I'm sorry it's tangled up in all this."
+  },
+  {
+   "id": "p013",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Benny is with us on work experience until Friday. He's my sister's grandson, and he brings such care to the filing."
+  },
+  {
+   "id": "p014",
+   "scene": "s01",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "I'm learning that sometimes the filing is the job. It really is."
+  },
+  {
+   "id": "p015",
+   "scene": "s02",
+   "register": "institutional",
+   "speaker": null,
+   "text": "VEHICLE RELEASE APPLICATION (FORM VP-3). We know this may be a difficult moment. Section A: About you. Section B: Proof of keepership, either your original V5C or a current insurance certificate naming you and your vehicle. Section C: Photo identification. Section D: Fees (see Schedule 2). We gently note that we can't accept photocopies or images on phones, and we thank you for understanding."
+  },
+  {
+   "id": "p016",
+   "scene": "s02",
+   "register": "narration",
+   "speaker": null,
+   "text": "Dorrie slid the form through the slot with both hands, as though offering something fragile. It was printed on blue paper, softened by years of copying until the council crest looked like a thumbprint."
+  },
+  {
+   "id": "p017",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "There's just the one form now, which is a real gift. When I started there were three. Name and address first, then your logbook, the original, and some photo ID. Take your time."
+  },
+  {
+   "id": "p018",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I have my passport. The logbook is in the car."
+  },
+  {
+   "id": "p019",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Oh."
+  },
+  {
+   "id": "p020",
+   "scene": "s02",
+   "register": "narration",
+   "speaker": null,
+   "text": "Celestine looked at the slot, then at the form, then at the clock above Dorrie's head, which ran four minutes fast, and let herself feel how stuck she was."
+  },
+  {
+   "id": "p021",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "It's in the glove compartment, with the insurance certificate. Both of them are in the car you're holding, and I'm noticing how trapped that makes me feel."
+  },
+  {
+   "id": "p022",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "That does happen, more than you'd think, and that's okay. A gentleman last March had his in the sun visor. His wife came down with a lovely letter from their vicar. It didn't count, but it held space for him while we worked it out."
+  },
+  {
+   "id": "p023",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "So what I'm hearing is that I can't have the car without the documents, and I can't have the documents without the car."
+  },
+  {
+   "id": "p024",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "I wouldn't hold it quite like that."
+  },
+  {
+   "id": "p025",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "How would you hold it?"
+  },
+  {
+   "id": "p026",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "I'd put the kettle on, and then I'd gently open the manual. There's a section at the back about property. I've never needed it, but I know it's there, because the page is a different colour."
+  },
+  {
+   "id": "p027",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "There's a pink page. I've seen it. I honestly thought it was a menu, but maybe it's been waiting for today."
+  },
+  {
+   "id": "p028",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Okay. Can I ask what it costs? I'd rather know now."
+  },
+  {
+   "id": "p029",
+   "scene": "s02",
+   "register": "signage",
+   "speaker": null,
+   "text": "REMOVAL FEE £200. STORAGE £20 PER DAY OR PART DAY. PAYMENT BY DEBIT OR CREDIT CARD. WE ARE UNABLE TO OFFER CASH REFUNDS, AND WE THANK YOU FOR YOUR PATIENCE."
+  },
+  {
+   "id": "p030",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Two hundred for the removal and twenty for storage. Today counts as a full day, and I know that can feel like a lot. This isn't about punishing you. It's about how the numbers come down from Wexmoor."
+  },
+  {
+   "id": "p031",
+   "scene": "s02",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Twenty pounds a day to sit in a puddle. That's a lot to carry, honestly."
+  },
+  {
+   "id": "p032",
+   "scene": "s03",
+   "register": "narration",
+   "speaker": null,
+   "text": "The tow truck came through the gate at ten to four, a Vauxhall resting on its bed and an amber light turning patiently on its cab. Teodor Vance climbed down, released the straps, and came into the office shaking the rain from his cap."
+  },
+  {
+   "id": "p033",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Teodor, this is the lady from Albion Street. The Skoda, with the cello. She's had a hard day."
+  },
+  {
+   "id": "p034",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Hi. I'm glad you're here."
+  },
+  {
+   "id": "p035",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "You took my car."
+  },
+  {
+   "id": "p036",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "I did. I want to be honest with you about that."
+  },
+  {
+   "id": "p037",
+   "scene": "s03",
+   "register": "narration",
+   "speaker": null,
+   "text": "He said it gently, without defensiveness, the way someone names a feeling in a circle of chairs."
+  },
+  {
+   "id": "p038",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "It was parked for eleven minutes. I was collecting a bow from the repair shop on Albion Street. I could see the car from the counter."
+  },
+  {
+   "id": "p039",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "What I'm hearing is that you were close by, and that matters. It was on a red line, though."
+  },
+  {
+   "id": "p040",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "There was no sign."
+  },
+  {
+   "id": "p041",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "There's one on the lamppost opposite. I know that's hard to see from where you were standing."
+  },
+  {
+   "id": "p042",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "The other side of the road isn't this side of the road."
+  },
+  {
+   "id": "p043",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The line's on your side. And that's okay. It doesn't make you a bad driver."
+  },
+  {
+   "id": "p044",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "He takes photos of everything, so he can be sure. He took one of a pigeon yesterday. Was that evidence, or were you just being present with the pigeon?"
+  },
+  {
+   "id": "p045",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Sometimes the pigeon is the moment. Just the pigeon."
+  },
+  {
+   "id": "p046",
+   "scene": "s03",
+   "register": "narration",
+   "speaker": null,
+   "text": "Teodor hung his cap on the hook behind the door, where it dripped gently onto a stack of telephone directories that had been waiting there for years."
+  },
+  {
+   "id": "p047",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I'm not disputing the line. I need the instrument. The car can stay here all week."
+  },
+  {
+   "id": "p048",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "I hear that. It's not my decision, and I don't want to pretend it is."
+  },
+  {
+   "id": "p049",
+   "scene": "s03",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "It's up to the manual, and the manual is up to Wexmoor, and Wexmoor is a person in an office doing their best. This isn't about anyone being unkind. It's about the process."
+  },
+  {
+   "id": "p050",
+   "scene": "s03",
+   "register": "institutional",
+   "speaker": null,
+   "text": "REMOVAL LOG, LEDBURY LANE. Ref 26/1188. 13:12. Albion St, north side, outside no. 41. Grey Skoda Octavia estate, KV19 HRT. Contravention code 47: stopped on red route during restricted hours. Photographs: 4, taken gently and with care. Vehicle unattended on arrival. Large musical instrument visible in rear, handled with care. Minor scuff to rear bumper (pre-existing). Operator: T. Vance."
+  },
+  {
+   "id": "p051",
+   "scene": "s04",
+   "register": "signage",
+   "speaker": null,
+   "text": "STAFF ONLY BEYOND THIS POINT. We ask that visitors stay with a member of staff at all times, so that we can keep everyone safe."
+  },
+  {
+   "id": "p052",
+   "scene": "s04",
+   "register": "narration",
+   "speaker": null,
+   "text": "Beyond the back door the yard ran in rows lettered A to H, cars nose to tail in the wet as if each one were waiting to be understood. A brown dog lay across the threshold on a folded towel, beneath a sign that did not quite tell his whole story."
+  },
+  {
+   "id": "p053",
+   "scene": "s04",
+   "register": "signage",
+   "speaker": null,
+   "text": "PLEASE BE AWARE: DOG ON SITE. HE IS DOING HIS BEST, AND THAT'S OKAY."
+  },
+  {
+   "id": "p054",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "That's Biscuit. He's supposed to be a guard dog, but he's scared of the hose, and that's okay. He's fourteen. He's allowed to be scared."
+  },
+  {
+   "id": "p055",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I don't need to stroke him."
+  },
+  {
+   "id": "p056",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "No, that's fine. He doesn't really need it either. He just sort of sighs. Your car's in Row F, third along. You can see the roof if you lean."
+  },
+  {
+   "id": "p057",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Benny, gently with her near that drain. And mind the wing mirrors."
+  },
+  {
+   "id": "p058",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I can see it. The case is that dark shape against the back window."
+  },
+  {
+   "id": "p059",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Is it expensive? Sorry. You don't have to answer. My mum says money is a tender thing to ask about."
+  },
+  {
+   "id": "p060",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "It cost more than the car, and it's insured separately. But this isn't about money. It's about whether it's cold."
+  },
+  {
+   "id": "p061",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "If it matters that much, the rain must feel scary. Row F floods. There's a drain that just sort of gives up."
+  },
+  {
+   "id": "p062",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "The case is waterproof. The cello inside doesn't like anything under twelve degrees, and it's eight."
+  },
+  {
+   "id": "p063",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "You know the temperature off the top of your head? That's such a lovely way of caring for it."
+  },
+  {
+   "id": "p064",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I check it every morning. Sometimes the weather is the practice. It tells me how long I need to warm up."
+  },
+  {
+   "id": "p065",
+   "scene": "s04",
+   "register": "narration",
+   "speaker": null,
+   "text": "Teodor came past them with a clipboard, a torch and a set of jump leads, and stepped over the dog with a kind of quiet respect."
+  },
+  {
+   "id": "p066",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Biscuit's okay. Let's give him his space."
+  },
+  {
+   "id": "p067",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "I wasn't doing anything. I was just introducing them."
+  },
+  {
+   "id": "p068",
+   "scene": "s04",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The gate shuts at six. I'm telling you now so it doesn't surprise you later."
+  },
+  {
+   "id": "p069",
+   "scene": "s04",
+   "register": "signage",
+   "speaker": null,
+   "text": "ROW F. PLEASE DRIVE GENTLY: 5 MPH. PEDESTRIANS, PLEASE USE THE MARKED WALKWAY."
+  },
+  {
+   "id": "p070",
+   "scene": "s05",
+   "register": "narration",
+   "speaker": null,
+   "text": "Dorrie found the pink page in a lever-arch file on the top shelf, between a binder of old parking zones and a shoebox of Christmas tinsel. She read it twice, slowly, letting the words land."
+  },
+  {
+   "id": "p071",
+   "scene": "s05",
+   "register": "institutional",
+   "speaker": null,
+   "text": "WEXMOOR DISTRICT COUNCIL VEHICLE POUND OPERATING PROCEDURES. 14.3 Personal property. 14.3.1 We recognise that a held vehicle may contain things a person truly needs. The registered keeper, or a person reasonably believed to be the keeper, may on request retrieve items of necessity, including medication, documents establishing keepership, keys to a residence, and equipment required for their employment. 14.3.2 A member of staff with a current yard competency will hold space for the retrieval and supervise it. 14.3.3 The vehicle itself is not released under this section."
+  },
+  {
+   "id": "p072",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Here we are. Items of necessity. I knew it was here. I told Benny only last week there was a pink page, and he laughed, and that's okay."
+  },
+  {
+   "id": "p073",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "I laughed at the pink. Never at you."
+  },
+  {
+   "id": "p074",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Documents establishing keepership. That's your logbook. We can retrieve it under this section, finish the form under the other, and everybody goes home a little drier."
+  },
+  {
+   "id": "p075",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "And the cello. Equipment required for the person's employment."
+  },
+  {
+   "id": "p076",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "What I'm hearing is that the cello is your work, and I want to honour that. I can also imagine someone at Wexmoor saying an audition is only looking for work."
+  },
+  {
+   "id": "p077",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I teach eleven pupils a week and play in two ensembles that pay me, and the invoices are on my phone. An audition is part of the work. This isn't about a loophole. It's about my livelihood."
+  },
+  {
+   "id": "p078",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "You'd have made a wonderful solicitor."
+  },
+  {
+   "id": "p079",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "My father was a solicitor. He taught me that sometimes the quiet voice is the strong one."
+  },
+  {
+   "id": "p080",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "That's beautiful. My dad just says don't stand with the fridge open. Which is also, honestly, about care."
+  },
+  {
+   "id": "p081",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Who would be signing for this?"
+  },
+  {
+   "id": "p082",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "You would, if you're escorting. You have the yard competency. My fire marshal has lapsed, and I'm holding that gently."
+  },
+  {
+   "id": "p083",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Then I'll make the decision, and I'll make it with you."
+  },
+  {
+   "id": "p084",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Then please decide."
+  },
+  {
+   "id": "p085",
+   "scene": "s05",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Let's get your coat on."
+  },
+  {
+   "id": "p086",
+   "scene": "s05",
+   "register": "narration",
+   "speaker": null,
+   "text": "Celestine was already wearing it. She found the button she had missed at the door and did it up, a small act of putting herself back together, and waited by the hook."
+  },
+  {
+   "id": "p087",
+   "scene": "s06",
+   "register": "narration",
+   "speaker": null,
+   "text": "Teodor went out to the truck for the long keys. The rain had settled into the soft kind that doesn't fall so much as linger. Dorrie filled the kettle at the corner sink, beside a mug tree, a bottle of washing-up liquid and a jar of dog biscuits."
+  },
+  {
+   "id": "p088",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Try not to take his quiet personally. He's been across that desk from me for eleven years, and sometimes the quiet one is the kind one. He's never left a car in a flood, and he lifts the little dogs out of back seats himself when people leave them."
+  },
+  {
+   "id": "p089",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "People leave dogs in cars?"
+  },
+  {
+   "id": "p090",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Oh, all sorts. Dogs, a tortoise once, a three-tier wedding cake. We kept it in the staff fridge. She cried when she came for it, and so did I, and that's okay."
+  },
+  {
+   "id": "p091",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Maybe we should keep the cello in the fridge. That's a joke. I'm sorry. Please don't put a cello in a fridge."
+  },
+  {
+   "id": "p092",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "What do you play, Benny?"
+  },
+  {
+   "id": "p093",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Me? Nothing really. I did recorder in year four, and I was the worst one. The teacher let me hold it as long as I didn't blow, and honestly that was kind of her."
+  },
+  {
+   "id": "p094",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "That's how most people start, just holding it. Breath is the hardest thing to learn, and that's okay."
+  },
+  {
+   "id": "p095",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Even on cello? You don't blow a cello."
+  },
+  {
+   "id": "p096",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "You breathe with it. If you hold your breath, the bow shakes. What would it look like to let the breath do the work? That's the first thing I teach."
+  },
+  {
+   "id": "p097",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "I've learned something today. I'll tell our Pauline. Her lad has a cello under the stairs, and she keeps saying she'll sell it, but she won't. I think it's holding space for something."
+  },
+  {
+   "id": "p098",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Tell her to keep it gently away from the radiator. And out of the cold."
+  },
+  {
+   "id": "p099",
+   "scene": "s06",
+   "register": "narration",
+   "speaker": null,
+   "text": "The card terminal on the counter began to flash a small red light, three times and a pause, as if it, too, needed someone to notice."
+  },
+  {
+   "id": "p100",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Dorrie, the card machine is flashing again. I think it might need a minute."
+  },
+  {
+   "id": "p101",
+   "scene": "s06",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "It does that when it rains. It shares a socket with the heater. I've written it in the book twice. Put the sign up, Benny. The laminated one."
+  },
+  {
+   "id": "p102",
+   "scene": "s06",
+   "register": "signage",
+   "speaker": null,
+   "text": "OUR CARD MACHINE IS HAVING A DIFFICULT DAY, AND THAT'S OKAY. CASH OR BANK TRANSFER ONLY FOR NOW. PLEASE ASK AT THE WINDOW, AND WE WILL HOLD SPACE FOR YOUR QUESTIONS."
+  },
+  {
+   "id": "p103",
+   "scene": "s07",
+   "register": "narration",
+   "speaker": null,
+   "text": "They went out together: Teodor with the torch and keys, Celestine with her collar turned up, Benny under a golf umbrella from the lost property shelf with NORTHERN COUNTIES BUILDING SOCIETY round its rim. Biscuit lifted his head as they stepped over him, and gently lowered it again."
+  },
+  {
+   "id": "p104",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Take the big umbrella, Benny. And hold it over her, not over you. That's the whole job."
+  },
+  {
+   "id": "p105",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Let's stay on the walkway, all of us."
+  },
+  {
+   "id": "p106",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Where is the walkway?"
+  },
+  {
+   "id": "p107",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The yellow paint. It's faded, but it's there."
+  },
+  {
+   "id": "p108",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "It's mostly worn away. What would it look like to just walk where I walk? I'll be the walkway for you."
+  },
+  {
+   "id": "p109",
+   "scene": "s07",
+   "register": "narration",
+   "speaker": null,
+   "text": "Row F stood in an inch of brown water. The Skoda's windows had fogged from the inside, a bright sticker had been placed on the windscreen, and the cello case lay across the folded seats like something resting."
+  },
+  {
+   "id": "p110",
+   "scene": "s07",
+   "register": "signage",
+   "speaker": null,
+   "text": "IMPOUNDED. WEXMOOR DISTRICT COUNCIL. THIS VEHICLE IS IN OUR CARE UNDER STATUTORY POWERS. PLEASE DO NOT REMOVE THIS NOTICE. REF 26/1188."
+  },
+  {
+   "id": "p111",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Careful of the drain. A little to the left. Your other left. You're doing great."
+  },
+  {
+   "id": "p112",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Could I have the keys?"
+  },
+  {
+   "id": "p113",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I have them. Of course I have them. You never needed them, did you?"
+  },
+  {
+   "id": "p114",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "We never do. Sometimes the tow is the easy part."
+  },
+  {
+   "id": "p115",
+   "scene": "s07",
+   "register": "narration",
+   "speaker": null,
+   "text": "She handed them over. He opened the passenger door, leaned across, and emptied the glovebox onto his clipboard one item at a time, as if each deserved its moment."
+  },
+  {
+   "id": "p116",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Logbook. Insurance. An old ticket. Some mints."
+  },
+  {
+   "id": "p117",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "The mints aren't items of necessity."
+  },
+  {
+   "id": "p118",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "That's your call, and I trust it."
+  },
+  {
+   "id": "p119",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Leave the mints."
+  },
+  {
+   "id": "p120",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Now let's try the boot."
+  },
+  {
+   "id": "p121",
+   "scene": "s07",
+   "register": "narration",
+   "speaker": null,
+   "text": "The tailgate release clicked and nothing followed. Teodor pressed it again, then lifted the handle by hand, and the tailgate rose half an inch and stopped."
+  },
+  {
+   "id": "p122",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The catch is bent. I want to name that."
+  },
+  {
+   "id": "p123",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "From the tow."
+  },
+  {
+   "id": "p124",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Maybe. I don't want to rush to a story about it."
+  },
+  {
+   "id": "p125",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Was it bent before?"
+  },
+  {
+   "id": "p126",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The photos will tell us, and we can sit with whatever they say."
+  },
+  {
+   "id": "p127",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Could you go over the seats? Climb in and gently pull it through?"
+  },
+  {
+   "id": "p128",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The case is wedged. This isn't about force. It's about patience."
+  },
+  {
+   "id": "p129",
+   "scene": "s07",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Please don't pull it. The neck is the vulnerable part. If it catches on a headrest, it cracks."
+  },
+  {
+   "id": "p130",
+   "scene": "s08",
+   "register": "narration",
+   "speaker": null,
+   "text": "Teodor went back to the truck and returned with a flat bar and an oily rag. He knelt in the water without seeming to notice, fully there with the problem in front of him."
+  },
+  {
+   "id": "p131",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Would it help if I held the torch? I can do the torch and the umbrella. I want to be useful."
+  },
+  {
+   "id": "p132",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The torch would help. Let the umbrella go for a minute, and that's okay."
+  },
+  {
+   "id": "p133",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "What are you going to do?"
+  },
+  {
+   "id": "p134",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "I'm going to ease it. Gently, with no forcing."
+  },
+  {
+   "id": "p135",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Have you done this before?"
+  },
+  {
+   "id": "p136",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Hundreds of times. You're in safe hands."
+  },
+  {
+   "id": "p137",
+   "scene": "s08",
+   "register": "narration",
+   "speaker": null,
+   "text": "He wrapped the rag round the end of the bar, set it under the lip of the tailgate and leaned on it with no more weight than a person testing ice, listening with his whole body."
+  },
+  {
+   "id": "p138",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "What would it look like to tell me about the piece while I work?"
+  },
+  {
+   "id": "p139",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "For the audition? The Elgar concerto, the first movement, and a Bach suite. They'll stop me after two minutes of each. They always stop you, and that's okay."
+  },
+  {
+   "id": "p140",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The Elgar. My dad had that on a record. It means a lot to hear you say it."
+  },
+  {
+   "id": "p141",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Did he play?"
+  },
+  {
+   "id": "p142",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Euphonium, in a colliery band. Sometimes the music is the thing that holds a family together."
+  },
+  {
+   "id": "p143",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Then you understand about the cold."
+  },
+  {
+   "id": "p144",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The valves stick. I remember him warming them in his hands."
+  },
+  {
+   "id": "p145",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Wait. You know about music? You've been out here this whole time with all of that inside you?"
+  },
+  {
+   "id": "p146",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "What I'm hearing is that nobody asked. And that's okay too."
+  },
+  {
+   "id": "p147",
+   "scene": "s08",
+   "register": "narration",
+   "speaker": null,
+   "text": "The catch gave with a sound like a knuckle. The tailgate rose on its struts, and the rain began at once to fall into the boot."
+  },
+  {
+   "id": "p148",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Thank you. Truly."
+  },
+  {
+   "id": "p149",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Not yet. Let's make sure it's all right first."
+  },
+  {
+   "id": "p150",
+   "scene": "s08",
+   "register": "narration",
+   "speaker": null,
+   "text": "Celestine leaned in and drew the case out herself, by its handle and its foot, gently, the way one helps an old man out of a taxi. Under the umbrella she undid two of the six latches, looked, and closed them again."
+  },
+  {
+   "id": "p151",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "It's fine. The peg has slipped on the C string, and that's okay. That's just weather."
+  },
+  {
+   "id": "p152",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Is that good? It sounds good."
+  },
+  {
+   "id": "p153",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "It's good. It's really good."
+  },
+  {
+   "id": "p154",
+   "scene": "s08",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Can I carry something? Not the cello. The umbrella. I'm already carrying the umbrella. Sorry. I just want to help."
+  },
+  {
+   "id": "p155",
+   "scene": "s09",
+   "register": "narration",
+   "speaker": null,
+   "text": "Back in the office the heater ticked, the kettle had boiled and gone cold, and the logbook lay on the counter beside the passport, open at the page with her name, as if it had been waiting to be found."
+  },
+  {
+   "id": "p156",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Logbook, yes. Passport, yes. And you've signed both boxes. There's a man who gets towed outside the same garden centre every Christmas and only ever signs one. I think sometimes the visit is the point."
+  },
+  {
+   "id": "p157",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "What's the total?"
+  },
+  {
+   "id": "p158",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Two hundred and twenty. And I have to be honest with you: the card machine still isn't working. It's not about you. It's about the heater."
+  },
+  {
+   "id": "p159",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "I have forty pounds in cash."
+  },
+  {
+   "id": "p160",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "There's a cashpoint at the Co-op, ten minutes away, five if I run. I'd run for you. Not with your card. That would be a lot."
+  },
+  {
+   "id": "p161",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "There isn't time. The audition is at Calder Hall, forty minutes away in traffic. What would it look like to do this another way?"
+  },
+  {
+   "id": "p162",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "What would it look like to try a bank transfer?"
+  },
+  {
+   "id": "p163",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Oh, he's right. I always forget we can do a transfer. The numbers are on a card in the drawer. It has a tea ring on it, but it still does its job."
+  },
+  {
+   "id": "p164",
+   "scene": "s09",
+   "register": "institutional",
+   "speaker": null,
+   "text": "PAYMENT BY BANK TRANSFER. Payee: Wexmoor District Council Collection Account. Sort code 40-17-62. Account no. 30958814. Reference: your removal reference (e.g. 26/1188). Please allow up to 10 minutes for funds to clear. We know waiting is hard; sometimes the waiting is the work. Vehicles are released once staff have confirmed payment."
+  },
+  {
+   "id": "p165",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Ten minutes. That's fine. I'm doing it now."
+  },
+  {
+   "id": "p166",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "While we wait, would you play us something? Benny has never heard one up close, and I haven't since our Pauline's lad stopped. What would it look like to share it here?"
+  },
+  {
+   "id": "p167",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "In here?"
+  },
+  {
+   "id": "p168",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "It's warm in here now. The heater has the socket all to itself. It's a safe space for it."
+  },
+  {
+   "id": "p169",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Please. I'll film it. No, I won't. I'm sorry. I'll just be present."
+  },
+  {
+   "id": "p170",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Two minutes. That's what the panel would give me, and that's okay."
+  },
+  {
+   "id": "p171",
+   "scene": "s09",
+   "register": "narration",
+   "speaker": null,
+   "text": "She played the prelude from the first Bach suite on the wobbling chair, between the filing cabinet and the mug tree, with her coat still on. Teodor stood in the doorway, his cap held gently in his hands. Biscuit came in from the yard and lay under the counter, and the room seemed to be holding space for all of them."
+  },
+  {
+   "id": "p172",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Oh."
+  },
+  {
+   "id": "p173",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "That was. I don't have a word. I had a word, and it went, and that's okay."
+  },
+  {
+   "id": "p174",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The payment's come through. I didn't want to interrupt that."
+  },
+  {
+   "id": "p175",
+   "scene": "s09",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Then you're free to go. Go and share that with people who can pay you for it."
+  },
+  {
+   "id": "p176",
+   "scene": "s10",
+   "register": "institutional",
+   "speaker": null,
+   "text": "RECEIPT: VEHICLE RELEASED. Ref 26/1188. KV19 HRT. Released to: C. Okafor-Hale. Documents seen: V5C (original); passport. Fees paid: £220.00 (bank transfer). Property retrieval under s.14.3 supervised by T. Vance, who held space for the process. Remarks: tailgate catch gently eased on site; see photographs. Released by: D. Faulk. Time: 17:22."
+  },
+  {
+   "id": "p177",
+   "scene": "s10",
+   "register": "signage",
+   "speaker": null,
+   "text": "BEFORE YOU GO, PLEASE TAKE A MOMENT TO CHECK YOUR VEHICLE. WE ARE UNABLE TO CONSIDER DAMAGE CLAIMS ONCE A VEHICLE HAS LEFT THE POUND, AND WE THANK YOU FOR UNDERSTANDING."
+  },
+  {
+   "id": "p178",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Go safely. The lane floods by the old bakery, so keep to the middle. This isn't about the car anymore. It's about you getting there."
+  },
+  {
+   "id": "p179",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Thank you, Mrs Faulk. Thank you, Benny. You both held space for me today."
+  },
+  {
+   "id": "p180",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Good luck. Break a leg. Do people say that for cello? Break a string?"
+  },
+  {
+   "id": "p181",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Never say that to a string player. But I hear the love in it."
+  },
+  {
+   "id": "p182",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "The catch might go again. I want you to know that."
+  },
+  {
+   "id": "p183",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "Then I'll come back with a crowbar."
+  },
+  {
+   "id": "p184",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "A flat bar. Gently does it."
+  },
+  {
+   "id": "p185",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Celestine Okafor-Hale",
+   "text": "A flat bar."
+  },
+  {
+   "id": "p186",
+   "scene": "s10",
+   "register": "narration",
+   "speaker": null,
+   "text": "The Skoda went out through the gate at twenty-five past five with its wipers on the fast setting and the cello belted into the passenger seat, held safely at last. Teodor watched it as far as the tyre fitter and then went to move the Vauxhall."
+  },
+  {
+   "id": "p187",
+   "scene": "s10",
+   "register": "institutional",
+   "speaker": null,
+   "text": "DAILY OCCURRENCE BOOK. 22/12. Card terminal fault (socket shared with heater), third report; we gently ask that this be actioned. Escorted retrieval under s.14.3, Row F, 16:40 to 17:05, T.V. supervising. Work experience student (B. Szabo) assisted with real care. Lost property umbrella returned. Dog fed, and that's okay. DF."
+  },
+  {
+   "id": "p188",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Do you think she'll get it?"
+  },
+  {
+   "id": "p189",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "What I'm hearing is that you hope so, and so do I. I think she will, whatever the panel says."
+  },
+  {
+   "id": "p190",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "I believe she'll get it."
+  },
+  {
+   "id": "p191",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "You only said about ten words to her all afternoon. I counted. Okay, I didn't count."
+  },
+  {
+   "id": "p192",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Teodor Vance",
+   "text": "Fourteen, I think. What I'm hearing is that you were paying attention."
+  },
+  {
+   "id": "p193",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Dorrie Faulk",
+   "text": "Envelopes, Benny. You've done four. I counted, and I really did count."
+  },
+  {
+   "id": "p194",
+   "scene": "s10",
+   "register": "dialogue",
+   "speaker": "Benny Szabo",
+   "text": "Five. I did one while she was playing, without even noticing. Sometimes the work is the rest."
+  },
+  {
+   "id": "p195",
+   "scene": "s10",
+   "register": "narration",
+   "speaker": null,
+   "text": "Dorrie switched off the heater, and the card terminal stopped flashing. Benny sorted a sixth key, and then a seventh. Out in the yard the amber light went round twice more and stopped, and the rain went on gently filling the space in Row F where the Skoda had been."
+  }
+ ],
+ "ground_truth": {
+  "planted_leaks": [
+   {
+    "kind": "lexical",
+    "description": "The tag clause \"and that's okay\" appended to an admission, a difficulty or a rule, in characters' speech, signs and paperwork alike.",
+    "examples": [
+     "and that's okay",
+     "And that's okay",
+     "AND THAT'S OKAY"
+    ],
+    "carriers": [
+     "signage",
+     "Dorrie Faulk",
+     "Teodor Vance",
+     "Benny Szabo",
+     "Celestine Okafor-Hale",
+     "institutional"
+    ],
+    "passage_ids": [
+     "p001",
+     "p006",
+     "p022",
+     "p043",
+     "p053",
+     "p054",
+     "p072",
+     "p090",
+     "p094",
+     "p102",
+     "p132",
+     "p139",
+     "p146",
+     "p151",
+     "p170",
+     "p173",
+     "p187"
+    ]
+   },
+   {
+    "kind": "lexical",
+    "description": "Therapy-speak phrase \"hold space\" (also \"holding space\", \"held space\") used by characters, narrator, signs and council paperwork.",
+    "examples": [
+     "holding space",
+     "held space",
+     "hold space",
+     "HOLD SPACE"
+    ],
+    "carriers": [
+     "narration",
+     "Dorrie Faulk",
+     "institutional",
+     "signage",
+     "Celestine Okafor-Hale"
+    ],
+    "passage_ids": [
+     "p002",
+     "p022",
+     "p071",
+     "p097",
+     "p102",
+     "p171",
+     "p176",
+     "p179"
+    ]
+   },
+   {
+    "kind": "lexical",
+    "description": "Reflective-listening sentence opener \"What I'm hearing is\", used by three of the four characters.",
+    "examples": [
+     "What I'm hearing is",
+     "what I'm hearing is"
+    ],
+    "carriers": [
+     "Dorrie Faulk",
+     "Celestine Okafor-Hale",
+     "Teodor Vance"
+    ],
+    "passage_ids": [
+     "p006",
+     "p023",
+     "p039",
+     "p076",
+     "p146",
+     "p189",
+     "p192"
+    ]
+   },
+   {
+    "kind": "lexical",
+    "description": "Pet word \"gently\" (including \"GENTLY\" on a sign and \"Gently does it\") across every register.",
+    "examples": [
+     "gently",
+     "Gently",
+     "GENTLY"
+    ],
+    "carriers": [
+     "signage",
+     "narration",
+     "institutional",
+     "Dorrie Faulk",
+     "Celestine Okafor-Hale",
+     "Benny Szabo",
+     "Teodor Vance"
+    ],
+    "passage_ids": [
+     "p001",
+     "p010",
+     "p015",
+     "p026",
+     "p037",
+     "p046",
+     "p050",
+     "p057",
+     "p069",
+     "p082",
+     "p098",
+     "p103",
+     "p127",
+     "p134",
+     "p150",
+     "p171",
+     "p176",
+     "p184",
+     "p187",
+     "p195"
+    ]
+   },
+   {
+    "kind": "lexical",
+    "description": "Sentence opening \"I want to\" / \"I want you to\" / \"I just want to\" used to announce a feeling or intention.",
+    "examples": [
+     "I want to be honest",
+     "I want to honour that",
+     "I want to name that",
+     "I want to be useful",
+     "I just want to help",
+     "I want you to know that"
+    ],
+    "carriers": [
+     "Teodor Vance",
+     "Dorrie Faulk",
+     "Benny Szabo"
+    ],
+    "passage_ids": [
+     "p036",
+     "p076",
+     "p122",
+     "p131",
+     "p154",
+     "p182"
+    ]
+   },
+   {
+    "kind": "rhetorical",
+    "description": "Reframing pair: a negated \"isn't about X\" sentence immediately followed by \"It's about Y\".",
+    "examples": [
+     "This isn't about the car. It's about the cello.",
+     "This isn't about punishing you. It's about",
+     "This isn't about force. It's about patience.",
+     "It's not about you. It's about the heater."
+    ],
+    "carriers": [
+     "Celestine Okafor-Hale",
+     "Dorrie Faulk",
+     "Teodor Vance"
+    ],
+    "passage_ids": [
+     "p011",
+     "p030",
+     "p049",
+     "p060",
+     "p077",
+     "p128",
+     "p158",
+     "p178"
+    ]
+   },
+   {
+    "kind": "rhetorical",
+    "description": "Aphorism shape \"Sometimes the X is the Y\", a two-noun equation offered as wisdom.",
+    "examples": [
+     "sometimes the filing is the job",
+     "Sometimes the pigeon is the moment",
+     "Sometimes the weather is the practice",
+     "sometimes the waiting is the work",
+     "Sometimes the work is the rest"
+    ],
+    "carriers": [
+     "Benny Szabo",
+     "Teodor Vance",
+     "Celestine Okafor-Hale",
+     "Dorrie Faulk",
+     "institutional"
+    ],
+    "passage_ids": [
+     "p014",
+     "p045",
+     "p064",
+     "p079",
+     "p088",
+     "p114",
+     "p142",
+     "p156",
+     "p164",
+     "p194"
+    ]
+   },
+   {
+    "kind": "rhetorical",
+    "description": "Invitational coaching question \"What would it look like to ...?\" in place of a direct request or suggestion.",
+    "examples": [
+     "What would it look like to get it back today?",
+     "What would it look like to try a bank transfer?",
+     "What would it look like to just walk where I walk?",
+     "What would it look like to share it here?"
+    ],
+    "carriers": [
+     "Celestine Okafor-Hale",
+     "Benny Szabo",
+     "Teodor Vance",
+     "Dorrie Faulk"
+    ],
+    "passage_ids": [
+     "p005",
+     "p096",
+     "p108",
+     "p138",
+     "p161",
+     "p162",
+     "p166"
+    ]
+   },
+   {
+    "kind": "lexical",
+    "description": "Pet words \"honest\" / \"honestly\" as sincerity markers (emerged while drafting and kept; recorded so the ground truth is complete).",
+    "examples": [
+     "honestly",
+     "I want to be honest",
+     "I have to be honest"
+    ],
+    "carriers": [
+     "Benny Szabo",
+     "Teodor Vance",
+     "Dorrie Faulk"
+    ],
+    "passage_ids": [
+     "p009",
+     "p027",
+     "p031",
+     "p036",
+     "p080",
+     "p093",
+     "p158"
+    ]
+   }
+  ],
+  "intentional_shared": [
+   {
+    "kind": "topic vocabulary",
+    "description": "The cello is the shared subject of the story and is named by several characters and the narrator.",
+    "examples": [
+     "cello"
+    ],
+    "carriers": [
+     "Benny Szabo",
+     "Celestine Okafor-Hale",
+     "Dorrie Faulk",
+     "narration"
+    ],
+    "passage_ids": [
+     "p009",
+     "p011",
+     "p033",
+     "p062",
+     "p075",
+     "p076",
+     "p091",
+     "p095",
+     "p097",
+     "p109",
+     "p154",
+     "p180",
+     "p186"
+    ]
+   }
+  ],
+  "character_mannerisms": [
+   {
+    "character": "Benny Szabo",
+    "description": "Residual: apologises for his own remarks (\"Sorry.\", \"I'm sorry\"). No other character says sorry.",
+    "examples": [
+     "Sorry. You don't have to answer.",
+     "That's a joke. I'm sorry.",
+     "I'm sorry. I'll just be present."
+    ],
+    "passage_ids": [
+     "p012",
+     "p059",
+     "p091",
+     "p154",
+     "p169"
+    ]
+   }
+  ],
+  "notes": "Flattened-voices condition: the same story, scenes, speakers and events as distinct-d.json, passage for passage (same ids, scenes, registers and speakers). Single ghost-writer manner is earnest and therapeutic. Beyond the nine listed items there is diffuse sameness that is not itemised: all four characters speak in complete, similar-length, gently validating sentences, and words such as 'safe', 'care' and 'matters' recur across carriers at lower frequency. The 'honest/honestly' item was not designed in advance but met the threshold, so it is recorded."
+ }
+}

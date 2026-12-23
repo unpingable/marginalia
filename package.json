@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  },
+  "scripts": {
+    "test:browser": "playwright test --config=tools/playwright/playwright.config.ts",
+    "test:browser:service": "playwright test --config=tools/playwright/service/playwright.config.ts",
+    "shots:seed": "bash tools/screenshots/seed.sh",
+    "shots:run": "npx playwright test --config=tools/screenshots/playwright.config.ts",
+    "screenshots": "npm run shots:seed && npm run shots:run"
+  }
+}

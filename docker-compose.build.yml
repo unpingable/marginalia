@@ -1,0 +1,19 @@
+# Local build override. Run ./sync-deps.sh through start.sh first.
+services:
+  marginalia:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MARGINALIA_BUILD_SHA: ${MARGINALIA_BUILD_SHA:-unknown}
+        MARGINALIA_BUILD_TIME: ${MARGINALIA_BUILD_TIME:-unknown}
+        MARGINALIA_IMAGE_REF: ${MARGINALIA_IMAGE_REF:-marginalia:local}
+    image: marginalia:local
+  marginalia-backup:
+    image: marginalia:local
+  marginalia-generation:
+    image: marginalia:local
+  marginalia-providerd:
+    image: marginalia:local
+  marginalia-synthetic:
+    image: marginalia:local

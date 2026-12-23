@@ -1,0 +1,30 @@
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.pytest_cache/
+.env
+node_modules/
+test-results/
+playwright-report/
+/.worktrees/
+
+# Local provider credentials; never tracked.
+.openrouter
+.openrouter*
+agent-governor/
+ag-ng/
+docket-runtime/
+receipt-kernel/
+/secrets/
+/ag-ng-config/
+
+# Claude Code local session data
+.claude/projects/
+
+# Local Gate 3 VM disks, keys, sockets, and unsealed qualification logs.
+.gate3/
+/.venv/

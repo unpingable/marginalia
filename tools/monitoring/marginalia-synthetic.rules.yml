@@ -1,0 +1,27 @@
+groups:
+  - name: marginalia-synthetic
+    interval: 30s
+    rules:
+      - alert: MarginaliaSyntheticFailures
+        expr: marginalia_synthetic_failure_open == 1
+        labels: {application: marginalia, severity: operational, notify: slack}
+        annotations:
+          summary: 'Marginalia synthetic route {{ $labels.model }} ({{ $labels.site }}): two consecutive probes failed. This alert clears only after a successful probe.'
+      - alert: MarginaliaSyntheticMonitorUnavailable
+        expr: absent(marginalia_synthetic_export_timestamp_seconds) or (time() - marginalia_synthetic_export_timestamp_seconds > 180) or (marginalia_synthetic_input_ok == 0)
+        for: 2m
+        labels: {application: marginalia, severity: operational, notify: slack}
+        annotations:
+          summary: 'Marginalia synthetic monitoring is missing, stale, or cannot read its records. Inspect marginalia-synthetic-status.timer and its service journal.'
+      - alert: MarginaliaSyntheticObservationStale
+        expr: time() - marginalia_synthetic_observation_timestamp_seconds > marginalia_synthetic_stale_after_seconds
+        for: 2m
+        labels: {application: marginalia, severity: operational, notify: slack}
+        annotations:
+          summary: 'Marginalia has no timely synthetic observation for {{ $labels.model }} ({{ $labels.site }}). Inspect the existing synthetic worker; no extra probe is launched by this monitor.'
+      - alert: MarginaliaSyntheticMisconfigured
+        expr: marginalia_synthetic_last_result{result="MISCONFIGURED"} == 1
+        for: 2m
+        labels: {application: marginalia, severity: operational, notify: slack}
+        annotations:
+          summary: 'Marginalia synthetic route {{ $labels.model }} ({{ $labels.site }}) is misconfigured; this is not a provider liveness result.'
