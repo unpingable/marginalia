@@ -225,7 +225,7 @@ def render_provider_configs(
             )
             for name, value in sorted(child_environment.items()):
                 daemon.append(f"{name} = {_toml(value)}")
-        # Several Erin-facing selections may intentionally resolve to the same
+        # Several writer-facing selections may intentionally resolve to the same
         # provider/model pair (for example two Claude presets). ag-ng policy is
         # keyed by the physical backend model, so emit that policy once while
         # preserving every selection in providers.json.

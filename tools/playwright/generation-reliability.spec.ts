@@ -12,14 +12,14 @@ async function mockWritingRoom(page: Page, available: boolean, enabled = false) 
     let body: Record<string, unknown> = {};
     if (path === '/v1/workspaces') {
       body = {
-        default_workspace_id: 'erin',
-        workspaces: [{ id: 'erin', name: 'Erin', default_project_id: 'default' }],
+        default_workspace_id: 'writing',
+        workspaces: [{ id: 'writing', name: 'Writing', default_project_id: 'default' }],
       };
     } else if (path === '/v1/projects') {
       body = {
-        workspace_id: 'erin',
+        workspace_id: 'writing',
         default_project_id: 'default',
-        projects: [{ id: 'default', name: 'Novel', context_id: 'test', workspace_id: 'erin' }],
+        projects: [{ id: 'default', name: 'Novel', context_id: 'test', workspace_id: 'writing' }],
       };
     } else if (path === '/v1/project') {
       body = request.method() === 'PUT' ? JSON.parse(request.postData() || '{}') : {
@@ -203,8 +203,8 @@ test('queued prompt drafts keep their original project through navigation', asyn
   await mockWritingRoom(page, true, true);
   await page.route('**/v1/projects?**', route => route.fulfill({json: {
     default_project_id: 'default', projects: [
-      {id: 'default', name: 'Project A', workspace_id: 'erin'},
-      {id: 'other', name: 'Project B', workspace_id: 'erin'},
+      {id: 'default', name: 'Project A', workspace_id: 'writing'},
+      {id: 'other', name: 'Project B', workspace_id: 'writing'},
     ],
   }}));
   let release!: () => void;
@@ -277,7 +277,7 @@ test('successive edits wait for the previous autosave revision', async ({page}) 
 test('navigation while send awaits a draft cannot create a conversation in another project', async ({page}) => {
   await mockWritingRoom(page, true, true);
   await page.route('**/v1/projects?**', route => route.fulfill({json: {default_project_id: 'default', projects: [
-    {id: 'default', name: 'Project A', workspace_id: 'erin'}, {id: 'other', name: 'Project B', workspace_id: 'erin'},
+    {id: 'default', name: 'Project A', workspace_id: 'writing'}, {id: 'other', name: 'Project B', workspace_id: 'writing'},
   ]}}));
   const shared = {record: null as PromptRecord | null, puts: 0, deletes: 0, deleteBodies: [] as any[]};
   await mockPromptDraftLifecycle(page, shared);
@@ -308,9 +308,9 @@ test('navigation while send awaits a draft cannot create a conversation in anoth
 test('slow project reads cannot replace the new project direction or conversation list', async ({page}) => {
   await mockWritingRoom(page, true, true);
   await page.route('**/v1/projects?**', route => route.fulfill({json: {default_project_id: 'default', projects: [
-    {id: 'default', name: 'Project A', workspace_id: 'erin'},
-    {id: 'other', name: 'Project B', workspace_id: 'erin'},
-    {id: 'third', name: 'Project C', workspace_id: 'erin'},
+    {id: 'default', name: 'Project A', workspace_id: 'writing'},
+    {id: 'other', name: 'Project B', workspace_id: 'writing'},
+    {id: 'third', name: 'Project C', workspace_id: 'writing'},
   ]}}));
   let release!: () => void;
   const held = new Promise<void>(resolve => {release = resolve;});
@@ -439,7 +439,7 @@ test('unsaved direction changes require an explicit discard on Close and Escape'
 test('late conversation creation failure cannot restore another project prompt', async ({page}) => {
   await mockWritingRoom(page, true, true);
   await page.route('**/v1/projects?**', route => route.fulfill({json: {default_project_id: 'default', projects: [
-    {id: 'default', name: 'Project A', workspace_id: 'erin'}, {id: 'other', name: 'Project B', workspace_id: 'erin'},
+    {id: 'default', name: 'Project A', workspace_id: 'writing'}, {id: 'other', name: 'Project B', workspace_id: 'writing'},
   ]}}));
   await mockPromptDraftLifecycle(page, {record: null, puts: 0, deletes: 0, deleteBodies: []});
   let release!: () => void;

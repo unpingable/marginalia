@@ -54,7 +54,7 @@ async def library_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(adapter, "MARGINALIA_DATA_ROOT", str(tmp_path / "data"))
     monkeypatch.setattr(adapter, "MARGINALIA_CONTEXTS_DIR", str(contexts))
     monkeypatch.setattr(adapter, "GOVERNOR_CONTEXTS_DIR", str(contexts))
-    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "erin-writing")
+    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "novel-writing")
     monkeypatch.setattr(adapter, "GOVERNOR_MODE", "fiction")
     monkeypatch.setattr(adapter, "GOVERNOR_AUTH_TOKEN", "")
     adapter._context_manager = GovernorContextManager(
@@ -72,12 +72,12 @@ async def test_legacy_conversations_migrate_without_content_changes(
     library_client,
 ) -> None:
     client, adapter, contexts = library_client
-    context = adapter._context_manager.get_or_create("erin-writing", mode="fiction")
+    context = adapter._context_manager.get_or_create("novel-writing", mode="fiction")
     legacy_store = SessionStore(
-        contexts / "erin-writing" / "sessions",
-        writer_lock=generation_writer_lock(contexts / "erin-writing" / "sessions", create=True),
+        contexts / "novel-writing" / "sessions",
+        writer_lock=generation_writer_lock(contexts / "novel-writing" / "sessions", create=True),
     )
-    legacy = legacy_store.create("erin-writing", title="Existing ending discussion")
+    legacy = legacy_store.create("novel-writing", title="Existing ending discussion")
     message = SessionMessage.create("user", "The old work remains exactly here.")
     legacy_store.append_message(legacy.id, message)
     adapter._session_store = legacy_store
@@ -331,19 +331,19 @@ async def test_lightweight_workspaces_and_artifact_canon_control_plane(
 ) -> None:
     client, _, _ = library_client
     original = (await client.get("/v1/workspaces")).json()
-    assert original["default_workspace_id"] == "erin"
-    assert original["workspaces"][0]["name"] == "Erin"
+    assert original["default_workspace_id"] == "default"
+    assert original["workspaces"][0]["name"] == "My writing"
 
-    james = (await client.post("/v1/workspaces", json={"name": "James"})).json()
-    assert james["name"] == "James"
-    assert james["default_project"]["workspace_id"] == james["id"]
-    assert (await client.get("/v1/projects", params={"workspace_id": "erin"})).json()["projects"][
-        0
-    ]["id"] == "default"
-    james_projects = (
-        await client.get("/v1/projects", params={"workspace_id": james["id"]})
+    rowan = (await client.post("/v1/workspaces", json={"name": "Rowan"})).json()
+    assert rowan["name"] == "Rowan"
+    assert rowan["default_project"]["workspace_id"] == rowan["id"]
+    assert (await client.get("/v1/projects", params={"workspace_id": "default"})).json()[
+        "projects"
+    ][0]["id"] == "default"
+    rowan_projects = (
+        await client.get("/v1/projects", params={"workspace_id": rowan["id"]})
     ).json()["projects"]
-    assert {item["workspace_id"] for item in james_projects} == {james["id"]}
+    assert {item["workspace_id"] for item in rowan_projects} == {rowan["id"]}
 
     artifact = (
         await client.post(
@@ -423,30 +423,32 @@ async def test_workspace_backup_api_and_operational_provenance(
     monkeypatch.setattr(adapter, "MARGINALIA_BACKUP_ROOT", str(backup_root))
 
     policy = await client.patch(
-        "/v1/workspaces/erin",
+        "/v1/workspaces/default",
         json={
             "backup_enabled": True,
             "backup_schedule": "daily",
             "backup_hour_utc": 6,
             "backup_retention_count": 7,
-            "backup_subdirectory": "erin-novel",
+            "backup_subdirectory": "sample-novel",
         },
     )
     assert policy.status_code == 200
-    assert policy.json()["backup_subdirectory"] == "erin-novel"
+    assert policy.json()["backup_subdirectory"] == "sample-novel"
 
-    created_response = await client.post("/v1/workspaces/erin/backups")
+    created_response = await client.post("/v1/workspaces/default/backups")
     assert created_response.status_code == 201
     created = created_response.json()
     assert created["verified"] is True
     assert created["integrity_verified"] is True
     assert created["unsupported_writers"] == []
-    listing = (await client.get("/v1/workspaces/erin/backups")).json()
+    listing = (await client.get("/v1/workspaces/default/backups")).json()
     assert listing["destination"]["writable"] is True
     assert listing["backups"][0]["filename"] == created["filename"]
 
-    verify = await client.post(f"/v1/workspaces/erin/backups/{created['filename']}/verify")
-    rehearse = await client.post(f"/v1/workspaces/erin/backups/{created['filename']}/restore-test")
+    verify = await client.post(f"/v1/workspaces/default/backups/{created['filename']}/verify")
+    rehearse = await client.post(
+        f"/v1/workspaces/default/backups/{created['filename']}/restore-test"
+    )
     assert verify.json()["outer_checksum_verified"] is True
     assert rehearse.json()["restore_tested"] is True
     for result in (verify.json(), rehearse.json()):

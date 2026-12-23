@@ -50,7 +50,7 @@ def anchors(*pairs: tuple[str, str]) -> list[FakeAnchor]:
 def store(tmp_path: Path) -> CanonReviewStore:
     return CanonReviewStore(
         tmp_path / "canon-review.json",
-        project_id="doverton",
+        project_id="saltmere",
         writer_lock=generation_writer_lock(tmp_path / "canon-review.json", create=True),
     )
 
@@ -61,27 +61,27 @@ def store(tmp_path: Path) -> CanonReviewStore:
 
 
 def test_observed_members_do_not_close_a_category() -> None:
-    assert category_is_closed({}, "robots") is False
-    assert closure_statements({}, "robots") == []
+    assert category_is_closed({}, "golems") is False
+    assert closure_statements({}, "golems") == []
 
 
 def test_closure_language_alone_grants_no_authority() -> None:
-    canon = anchors(("world-2", "These are the only robots: Jacqueline and Misty."))
+    canon = anchors(("world-2", "These are the only golems: Flint and Marl."))
     assert canon[0].description.startswith("These are the only")
-    assert category_is_closed({}, "robots") is False
+    assert category_is_closed({}, "golems") is False
 
 
 def test_explicit_author_metadata_closes_only_its_named_category() -> None:
-    closures = {"world-2": "robots"}
-    assert closure_statements(closures, "robots") == ["world-2"]
-    assert category_is_closed(closures, "robots") is True
-    assert category_is_closed(closures, "ghosts") is False
+    closures = {"world-2": "golems"}
+    assert closure_statements(closures, "golems") == ["world-2"]
+    assert category_is_closed(closures, "golems") is True
+    assert category_is_closed(closures, "songs") is False
 
 
 def test_closure_metadata_normalises_case_and_whitespace_only() -> None:
-    closures = {"world-2": "  Synthetic   Beings "}
-    assert category_is_closed(closures, "synthetic beings") is True
-    assert category_is_closed(closures, "synthetic being") is False
+    closures = {"world-2": "  Made   Beings "}
+    assert category_is_closed(closures, "made beings") is True
+    assert category_is_closed(closures, "made being") is False
 
 
 # =============================================================================
@@ -92,12 +92,12 @@ def test_closure_metadata_normalises_case_and_whitespace_only() -> None:
 def test_registration_order_does_not_retire_an_earlier_anchor() -> None:
     """A later anchor is not a newer truth."""
     canon = anchors(
-        ("world-1", "AI may not retain a human form outside hostilities."),
+        ("world-1", "Golems may not enter the city outside wartime."),
         # Entered later, describes earlier world-time: the history behind world-1.
         (
             "world-2",
-            "Historically, AI was deployed as human-form soldiers, and postwar law "
-            "prohibited civilian retention of those form factors.",
+            "Historically, golems were deployed as soldiers, and a postwar law "
+            "barred them from the city.",
         ),
     )
     assert supersession_statements(canon, "world-1") == []
@@ -105,8 +105,8 @@ def test_registration_order_does_not_retire_an_earlier_anchor() -> None:
 
 def test_explicit_retirement_naming_the_anchor_is_recognised() -> None:
     canon = anchors(
-        ("world-1", "AI may not retain a human form outside hostilities."),
-        ("world-2", "world-1 no longer applies after the amnesty."),
+        ("world-1", "Golems may not enter the city outside wartime."),
+        ("world-2", "world-1 no longer applies after the treaty."),
     )
     assert supersession_statements(canon, "world-1") == ["world-2"]
 
@@ -115,7 +115,7 @@ def test_explicit_retirement_naming_the_anchor_is_recognised() -> None:
     "text",
     [
         "This rule supersedes world-1.",
-        "world-1 is superseded by the amnesty statute.",
+        "world-1 is superseded by the treaty statute.",
         "world-1 no longer holds.",
         "Apply this instead of world-1.",
     ],

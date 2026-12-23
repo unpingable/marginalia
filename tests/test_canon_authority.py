@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The boundary between noticing an interpretation and rewriting canon.
 
-These cases are built from a real incident. While debugging a project's canon,
-an analysis pass repeatedly offered its own readings of the author's world rules
-as defects needing repair: it disputed the scope of "all robots", read "since
-robots have never been human they cannot perceive ghosts" as making having-been-
-human *sufficient* for perception, and then produced human characters with no
-ghost affinity as counterexamples to a claim the author never made. The author
-had to reject each reading in turn.
-
-Two findings in that same pass were real, and both were mechanical: a world fact
-stored under a prohibition category, and a promotion that dropped its subject.
+An analysis pass can offer its own readings of an author's world rules as defects
+needing repair: disputing the scope of "all golems", reading an exclusion as a
+sufficient condition, then citing counterexamples to a claim the author never
+made. Other findings in the same pass can be mechanical and provable, such as a
+world fact stored under a prohibition or a promotion that dropped its subject.
 
 The invariant: a model may notice an interpretation. It may not promote that
 interpretation into authority over the author's canon.
@@ -40,7 +35,7 @@ from gov_webui.canon_review_store import (
 def store(tmp_path: Path) -> CanonReviewStore:
     return CanonReviewStore(
         tmp_path / "canon-review.json",
-        project_id="doverton",
+        project_id="saltmere",
         writer_lock=generation_writer_lock(tmp_path / "canon-review.json", create=True),
     )
 
@@ -55,11 +50,11 @@ def test_warrant_classes_are_disjoint() -> None:
 
 
 def test_an_interpretation_cannot_authorize_a_canon_edit(store: CanonReviewStore) -> None:
-    """The incident's central failure, stated as a property."""
+    """The central failure, stated as a property."""
     for warrant in sorted(DIAGNOSTIC_ONLY_WARRANTS):
         candidate = store.add(
             kind="world_rule",
-            subject="robots",
+            subject="golems",
             statement=f"a reading reached via {warrant}",
             warrant=warrant,
             target_anchor_id="forbid-1",
@@ -72,7 +67,7 @@ def test_source_fidelity_findings_remain_actionable(store: CanonReviewStore) -> 
     for warrant in sorted(MUTATION_ADMISSIBLE_WARRANTS - {"author_statement"}):
         candidate = store.add(
             kind="world_rule",
-            subject="Halo",
+            subject="Wren",
             statement=f"a defect shown against the source via {warrant}",
             warrant=warrant,
             target_anchor_id="rule-1",
@@ -81,28 +76,28 @@ def test_source_fidelity_findings_remain_actionable(store: CanonReviewStore) -> 
 
 
 # =============================================================================
-# The specific strengthening that started the incident
+# Strengthening an implication into a sufficient condition
 # =============================================================================
 
 
 def test_implication_is_not_strengthened_into_sufficiency(store: CanonReviewStore) -> None:
     """Source states an exclusion. Sufficiency is the model's addition.
 
-    "Since robots have never been human, they cannot perceive ghosts" gives a
-    necessary condition at most. Reading it as "having been human is sufficient
-    for perceiving ghosts", then citing a human who perceives nothing, argues
+    "Since golems have never been alive, they cannot hear music" gives a
+    necessary condition at most. Reading it as "having been alive is sufficient
+    for hearing music", then citing a living person who hears nothing, argues
     against a proposition the author never wrote.
     """
     candidate = store.add(
         kind="world_rule",
-        subject="ghost perception",
+        subject="hearing music",
         statement=(
-            "the rule is defective: a human character has no ghost affinity, "
-            "which contradicts having-been-human enabling perception"
+            "the rule is defective: a living character has no ear for music, "
+            "which contradicts having-been-alive enabling perception"
         ),
         warrant="strengthened_proposition",
         target_anchor_id="forbid-1",
-        relied_on=["having been human is sufficient for perceiving ghosts"],
+        relied_on=["having been alive is sufficient for hearing music"],
     )
 
     assert candidate.mutation_admissible is False
@@ -116,7 +111,7 @@ def test_a_proposal_targeting_an_anchor_needs_a_reason(store: CanonReviewStore) 
     with pytest.raises(ValueError, match="source-fidelity warrant"):
         store.add(
             kind="world_rule",
-            subject="robots",
+            subject="golems",
             statement="reworded rule",
             target_anchor_id="forbid-1",
         )
@@ -135,11 +130,11 @@ def test_unknown_warrants_are_refused(store: CanonReviewStore) -> None:
 def test_a_dismissed_reading_is_not_reopened_from_identical_evidence(
     store: CanonReviewStore,
 ) -> None:
-    """The author answered "all robots". A later pass must not re-ask."""
+    """The author answered "all golems". A later pass must not re-ask."""
     first = store.add(
         kind="world_rule",
-        subject="robots",
-        statement="the rule should apply only to the robots currently named",
+        subject="golems",
+        statement="the rule should apply only to the golems currently named",
         warrant="scope_interpretation",
         target_anchor_id="forbid-1",
     )
@@ -148,8 +143,8 @@ def test_a_dismissed_reading_is_not_reopened_from_identical_evidence(
     with pytest.raises(CanonResolutionStandsError, match="already dismissed"):
         store.add(
             kind="world_rule",
-            subject="robots",
-            statement="the rule should apply only to the robots currently named",
+            subject="golems",
+            statement="the rule should apply only to the golems currently named",
             warrant="scope_interpretation",
             target_anchor_id="forbid-1",
         )
@@ -161,8 +156,8 @@ def test_reaching_the_same_claim_by_another_route_does_not_reopen_it(
     """Stickiness is keyed to the evidence, not to the argument made from it."""
     first = store.add(
         kind="world_rule",
-        subject="robots",
-        statement="the rule should apply only to the robots currently named",
+        subject="golems",
+        statement="the rule should apply only to the golems currently named",
         warrant="scope_interpretation",
         target_anchor_id="forbid-1",
     )
@@ -171,8 +166,8 @@ def test_reaching_the_same_claim_by_another_route_does_not_reopen_it(
     with pytest.raises(CanonResolutionStandsError):
         store.add(
             kind="world_rule",
-            subject="robots",
-            statement="  The rule should apply ONLY to the robots currently named  ",
+            subject="golems",
+            statement="  The rule should apply ONLY to the golems currently named  ",
             warrant="inferred_implication",  # different route, same claim
             target_anchor_id="forbid-1",
         )
@@ -182,8 +177,8 @@ def test_genuinely_new_evidence_may_still_be_raised(store: CanonReviewStore) -> 
     """A closed question stays closed; a different one does not."""
     first = store.add(
         kind="world_rule",
-        subject="robots",
-        statement="the rule should apply only to the robots currently named",
+        subject="golems",
+        statement="the rule should apply only to the golems currently named",
         warrant="scope_interpretation",
         target_anchor_id="forbid-1",
     )
@@ -191,8 +186,8 @@ def test_genuinely_new_evidence_may_still_be_raised(store: CanonReviewStore) -> 
 
     later = store.add(
         kind="world_rule",
-        subject="robots",
-        statement="a newly written scene states that one robot sees a ghost",
+        subject="golems",
+        statement="a newly written scene states that one golem hears a song",
         warrant="contradictory_state",
         target_anchor_id="forbid-1",
     )
@@ -200,8 +195,8 @@ def test_genuinely_new_evidence_may_still_be_raised(store: CanonReviewStore) -> 
 
 
 def test_fingerprint_ignores_the_warrant_and_normalises_whitespace() -> None:
-    a = evidence_fingerprint(kind="world_rule", subject="Robots", statement="x  y", target="f-1")
-    b = evidence_fingerprint(kind="world_rule", subject="robots", statement=" x y ", target="f-1")
+    a = evidence_fingerprint(kind="world_rule", subject="Golems", statement="x  y", target="f-1")
+    b = evidence_fingerprint(kind="world_rule", subject="golems", statement=" x y ", target="f-1")
     assert a == b
 
 
@@ -213,18 +208,18 @@ def test_fingerprint_ignores_the_warrant_and_normalises_whitespace() -> None:
 def test_a_mixed_pass_keeps_the_provable_and_suppresses_the_interpretive(
     store: CanonReviewStore,
 ) -> None:
-    """Exactly the shape of the incident: two real defects, three readings."""
+    """Two provable defects and three readings in one pass."""
     findings = [
         ("category_misclassification", "a world fact is stored under a prohibition category"),
-        ("dropped_subject", "promotion dropped the subject 'Halo:' from this rule"),
-        ("scope_interpretation", "'all robots' probably means only the named robots"),
-        ("strengthened_proposition", "having been human should be sufficient for perception"),
-        ("ontology_clarification", "ghosts should be described as people rather than remains"),
+        ("dropped_subject", "promotion dropped the subject 'Wren:' from this rule"),
+        ("scope_interpretation", "'all golems' probably means only the named golems"),
+        ("strengthened_proposition", "having been alive should be sufficient for perception"),
+        ("ontology_clarification", "music should be described as memory rather than sound"),
     ]
     candidates = [
         store.add(
             kind="world_rule",
-            subject="doverton",
+            subject="saltmere",
             statement=statement,
             warrant=warrant,
             target_anchor_id="forbid-1" if "prohibition" in statement else "rule-1",
@@ -237,7 +232,7 @@ def test_a_mixed_pass_keeps_the_provable_and_suppresses_the_interpretive(
 
     assert actionable == [
         "a world fact is stored under a prohibition category",
-        "promotion dropped the subject 'Halo:' from this rule",
+        "promotion dropped the subject 'Wren:' from this rule",
     ]
     assert len(diagnostics) == 3
     # Nothing is silently discarded; the author still sees every reading.
@@ -261,9 +256,9 @@ def test_existing_records_load_as_author_statements(tmp_path: Path) -> None:
                 "items": {
                     "cap-1": {
                         "id": "cap-1",
-                        "project_id": "doverton",
+                        "project_id": "saltmere",
                         "kind": "character",
-                        "statement": "Jinwoo: considerate",
+                        "statement": "Casper: considerate",
                         "status": "pending",
                         "created_at": "2026-09-01T00:00:00+00:00",
                         "updated_at": "2026-09-01T00:00:00+00:00",
@@ -275,7 +270,7 @@ def test_existing_records_load_as_author_statements(tmp_path: Path) -> None:
     )
 
     item = CanonReviewStore(
-        path, project_id="doverton", writer_lock=generation_writer_lock(path, create=True)
+        path, project_id="saltmere", writer_lock=generation_writer_lock(path, create=True)
     ).get("cap-1")
     assert item.warrant == "author_statement"
     assert item.mutation_admissible is True

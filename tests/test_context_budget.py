@@ -268,8 +268,7 @@ def test_admission_measures_the_real_summary_before_demanding_more_coverage() ->
     `choose_summary_prefix` reserves `summary_max_tokens` because it is choosing a
     prefix for a summary that does not exist yet. The summary actually in hand is
     usually smaller. Blocking a turn on the planning estimate tells the writer to
-    wait for coverage the real composition never needed — which is what produced
-    a six-minute stall in production on 2026-09-06.
+    wait for coverage the real composition never needed.
     """
     session = session_with_pairs(3)
     incident_policy = policy()

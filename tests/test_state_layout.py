@@ -21,22 +21,22 @@ from gov_webui.state_layout import (
 def test_migration_is_write_through_for_new_and_previous_images(tmp_path: Path) -> None:
     legacy_contexts = tmp_path / ".governor"
     legacy_shared = tmp_path / "marginalia"
-    (legacy_contexts / "erin" / "sessions").mkdir(parents=True)
-    (legacy_contexts / "erin" / "sessions" / "before.json").write_text("old")
+    (legacy_contexts / "novel" / "sessions").mkdir(parents=True)
+    (legacy_contexts / "novel" / "sessions" / "before.json").write_text("old")
     legacy_shared.mkdir()
     (legacy_shared / "library.json").write_text("{}")
 
     result = migrate_state_layout(tmp_path, writer_lock=WriterLock(tmp_path, create=True))
 
     assert result["contexts"] == "moved"
-    assert (contexts_root(tmp_path) / "erin" / "sessions" / "before.json").read_text() == "old"
+    assert (contexts_root(tmp_path) / "novel" / "sessions" / "before.json").read_text() == "old"
     assert (shared_root(tmp_path) / "library.json").read_text() == "{}"
     assert legacy_contexts.is_symlink()
     assert legacy_shared.is_symlink()
 
     # New image write, previous image read.
-    (contexts_root(tmp_path) / "erin" / "sessions" / "new.json").write_text("new")
-    assert (legacy_contexts / "erin" / "sessions" / "new.json").read_text() == "new"
+    (contexts_root(tmp_path) / "novel" / "sessions" / "new.json").write_text("new")
+    assert (legacy_contexts / "novel" / "sessions" / "new.json").read_text() == "new"
     # Previous image write, new image read.
     (legacy_shared / "previous-image.json").write_text("rollback")
     assert (shared_root(tmp_path) / "previous-image.json").read_text() == "rollback"

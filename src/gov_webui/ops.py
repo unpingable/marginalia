@@ -42,7 +42,7 @@ from gov_webui.generation_store import (
     GenerationTransitionError,
     LogicalStatus,
 )
-from gov_webui.library_store import LibraryStore
+from gov_webui.library_store import LibraryStore, resolve_context_id
 from gov_webui.manuscript_store import ManuscriptState
 from gov_webui.snapshot_store import SnapshotIndex
 from gov_webui.state_layout import contexts_root, discovered_contexts_root, discovered_shared_root
@@ -898,7 +898,9 @@ def _parser() -> argparse.ArgumentParser:
         "--backup-root", default=os.environ.get("MARGINALIA_BACKUP_ROOT", "/backups")
     )
     parser.add_argument(
-        "--context-id", default=os.environ.get("GOVERNOR_CONTEXT_ID", "erin-writing")
+        "--context-id",
+        default=os.environ.get("GOVERNOR_CONTEXT_ID"),
+        help="default project context; omitted, the existing library's own value is used",
     )
     parser.add_argument("--model-config", default=os.environ.get("MARGINALIA_MODEL_CONFIG", ""))
     parser.add_argument(
@@ -954,6 +956,7 @@ def _context_operations(args: argparse.Namespace) -> ContextOperations:
 
 def main() -> int:
     args = _parser().parse_args()
+    args.context_id = resolve_context_id(Path(args.data_root), args.context_id)
     try:
         if args.command == "preflight":
             result = migration_preflight(

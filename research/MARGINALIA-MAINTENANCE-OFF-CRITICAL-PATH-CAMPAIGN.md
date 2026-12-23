@@ -18,29 +18,18 @@ architecture rather than the thing keeping the product usable.
 > is literally no qualified context snapshot that can safely admit it.
 
 Target UX: the author almost never sees *"story context preparation is in
-progress"*. When she does, it means Marginalia genuinely reached a hard safety
-boundary despite background maintenance — not that she happened to submit a turn
+progress"*. When it does appear, it means Marginalia genuinely reached a hard safety
+boundary despite background maintenance — not that a turn happened to be submitted
 when the collector decided to stop the world.
 
 ## 2. Observed behaviour
 
-2026-09-06, session `78fc7d45675f4a21`, 102 messages:
-
-```
-05:16:18  turn admitted (revision 40)
-05:23:32  503 context_maintenance   "story context preparation is in progress"
-05:23:45  503                        author retries
-05:24:13  503                        author retries
-05:25:22  503                        author retries
-05:27:56  503                        author retries
-05:29:19  maintenance completed, covered_messages=100
-05:40:43  maintenance completed, covered_messages=102
-```
-
-Roughly six minutes of a writing application declining to write, five of them
-spent telling the author to try again. The summary record shows **29 receipt
-IDs** — 29 provider calls for 102 messages, each a Claude Code CLI invocation
-with process startup.
+In a session of about a hundred messages, maintenance started at admission and
+ran for several minutes. Every submission in that window returned
+`503 context_maintenance`, "story context preparation is in progress", so the
+author was told to try again repeatedly by an application that was otherwise
+healthy. The summary took about thirty provider calls, each a Claude Code CLI
+invocation with process startup.
 
 Nothing here is a wedge. It recovers. It is simply stop-the-world, and it scales
 with the manuscript.
@@ -84,9 +73,9 @@ discard finished work because the frontier moved while it ran. The current
 prefix semantics already support this — a summary covering 1–51 stays valid when
 52+ are appended — so the gap is in the scheduler, not the data model.
 
-## 4. Why 29 calls — diagnose before optimizing
+## 4. Why so many calls — diagnose before optimizing
 
-Do not flip providers first. Ask why 102 messages needs 29 fresh calls at all.
+Do not flip providers first. Ask why a hundred messages needs about thirty fresh calls at all.
 The possibilities imply different fixes:
 
 | if… | then |
@@ -97,7 +86,7 @@ The possibilities imply different fixes:
 | the chunk size exists because the Claude Code CLI has a small safe envelope | an implementation constraint has become product architecture — kill that assumption |
 
 The last row is the one to check first. GLM Flash handling a comparable payload
-in ~37 seconds over HTTP suggests the 29-process path is paying an enormous
+in ~37 seconds over HTTP suggests the many-process path is paying an enormous
 orchestration tax that has nothing to do with the work.
 
 Content-addressed checkpoints and chunk digests already exist (`SummaryWork`,
@@ -122,7 +111,7 @@ Content-addressed checkpoints and chunk digests already exist (`SummaryWork`,
 4. Unchanged prefixes are not re-summarized across consecutive runs.
 5. Foreground maintenance still triggers when no snapshot can admit the turn,
    and is still correct when it does.
-6. The five-retry sequence of §2 replays as at most one 503.
+6. The repeated-retry sequence of §2 replays as at most one 503.
 
 Case 6 is the acceptance test that matters to the author.
 
@@ -151,11 +140,10 @@ Context maintenance writes consequential derived state. Every later turn trusts
 the summary, the author never sees it, and a defect there is durable and
 invisible. GLM was previously declined as a maintenance backend precisely
 because the Claude path had exercised schema enforcement that the OpenRouter
-path had not — and that reasoning still stands, with the added weight of a live
-complaint about world-rule semantics.
+path had not — and that reasoning still stands.
 
 So: test Flash, absolutely. A 37-second HTTP operation is vastly preferable to
-29 CLI invocations. But qualify it first, against a **maintenance qualification
+dozens of CLI invocations. But qualify it first, against a **maintenance qualification
 corpus** — existing sessions whose expected canon, world-rule, and context
 outcome are known — and require it to demonstrate:
 
@@ -168,8 +156,8 @@ outcome are known — and require it to demonstrate:
 - stable output across repeated runs on identical input.
 
 The existing summariser prompt already instructs most of this, and the current
-Claude-generated summary is a usable reference: it recorded the Jacqueline
-perception conflict as `uncertainties/conflicting` rather than deciding it,
+Claude-generated summary is a usable reference: it records a conflicting
+world rule as `uncertainties/conflicting` rather than deciding it,
 which is exactly the behaviour a candidate backend must reproduce.
 
 A candidate that fails any criterion is not a faster maintenance model; it is a

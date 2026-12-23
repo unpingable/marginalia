@@ -22,7 +22,7 @@ def test_legacy_sessions_enroll_in_default_project_without_touching_content(tmp_
 
     store = LibraryStore(
         tmp_path / "marginalia" / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(tmp_path / "marginalia" / "library.json", create=True),
     )
     assert store.sync_legacy_sessions(["legacy"]) == 1
@@ -31,7 +31,7 @@ def test_legacy_sessions_enroll_in_default_project_without_touching_content(tmp_
     project = store.default_project()
     lifecycle = store.get_conversation("legacy")
     assert project.name == "Default project"
-    assert project.context_id == "erin-writing"
+    assert project.context_id == "novel-writing"
     assert lifecycle.project_id == project.id
     assert lifecycle.archived is False
     assert lifecycle.pinned is False
@@ -42,7 +42,7 @@ def test_projects_and_conversation_lifecycle_round_trip(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
     store = LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
     darker = store.create_project("  Elena darker ending  ")
@@ -57,7 +57,7 @@ def test_projects_and_conversation_lifecycle_round_trip(tmp_path):
 
     restarted = LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
     project = restarted.get_project(darker.id)
@@ -76,20 +76,20 @@ def test_project_contexts_are_isolated_and_stable(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
     store = LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
     first = store.create_project("First")
     second = store.create_project("Second")
 
     assert first.context_id != second.context_id
-    assert first.context_id.startswith("erin-writing-project-")
-    assert second.context_id.startswith("erin-writing-project-")
+    assert first.context_id.startswith("novel-writing-project-")
+    assert second.context_id.startswith("novel-writing-project-")
     assert len(first.context_id) <= 128
     assert (
         LibraryStore(
             path,
-            default_context_id="erin-writing",
+            default_context_id="novel-writing",
             writer_lock=generation_writer_lock(path, create=True),
         )
         .get_project(first.id)
@@ -98,7 +98,7 @@ def test_project_contexts_are_isolated_and_stable(tmp_path):
     )
 
 
-def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
+def test_schema_one_migrates_everything_into_the_default_workspace_with_receipt(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
     path.parent.mkdir()
     original_payload = {
@@ -108,7 +108,7 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
             "default": {
                 "id": "default",
                 "name": "Existing novel",
-                "context_id": "erin-writing",
+                "context_id": "novel-writing",
                 "archived": False,
                 "created_at": "2026-01-01T00:00:00+00:00",
                 "updated_at": "2026-01-02T00:00:00+00:00",
@@ -116,7 +116,7 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
             "other": {
                 "id": "other",
                 "name": "Other work",
-                "context_id": "erin-writing-project-other",
+                "context_id": "novel-writing-project-other",
                 "archived": True,
                 "created_at": "2026-01-03T00:00:00+00:00",
                 "updated_at": "2026-01-04T00:00:00+00:00",
@@ -141,15 +141,15 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
 
     store = LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
     state = store.snapshot()
 
     assert state.schema_version == 2
-    assert state.default_workspace_id == "erin"
-    assert set(state.workspaces) == {"erin"}
-    assert {project.workspace_id for project in state.projects.values()} == {"erin"}
+    assert state.default_workspace_id == "default"
+    assert set(state.workspaces) == {"default"}
+    assert {project.workspace_id for project in state.projects.values()} == {"default"}
     assert set(state.projects) == {"default", "other"}
     assert state.conversations["session-1"].project_id == "other"
     assert state.conversations["session-1"].pinned is True
@@ -164,7 +164,7 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
     receipt_path.replace(pending)
     LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
     assert receipt_path.is_file()
@@ -175,31 +175,31 @@ def test_workspaces_are_lightweight_contextual_partitions(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
     store = LibraryStore(
         path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(path, create=True),
     )
 
-    workspace, default_project = store.create_workspace(" James ")
+    workspace, default_project = store.create_workspace(" Rowan ")
     second_project = store.create_project("Protocol novel", workspace_id=workspace.id)
     conversation = store.add_conversation("session-j", second_project.id)
     configured = store.update_workspace(
         workspace.id,
         backup_enabled=True,
-        backup_subdirectory="james-writing",
+        backup_subdirectory="rowan-writing",
         backup_schedule="daily",
         backup_hour_utc=4,
         backup_retention_count=9,
     )
 
-    assert workspace.name == "James"
+    assert workspace.name == "Rowan"
     assert default_project.workspace_id == workspace.id
     assert second_project.workspace_id == workspace.id
     assert conversation.project_id == second_project.id
-    assert {item.id for item in store.list_projects(workspace_id="erin")} == {"default"}
+    assert {item.id for item in store.list_projects(workspace_id="default")} == {"default"}
     assert {item.id for item in store.list_projects(workspace_id=workspace.id)} == {
         default_project.id,
         second_project.id,
     }
     assert configured.backup_enabled is True
-    assert configured.backup_subdirectory == "james-writing"
+    assert configured.backup_subdirectory == "rowan-writing"
     assert configured.backup_schedule == "daily"

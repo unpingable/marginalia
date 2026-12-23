@@ -1,12 +1,10 @@
-# Marginalia household operations
+# Marginalia operations
 
-The current household deployment uses `/opt/marginalia-stack/marginalia-compose` as
-its operator entrypoint. It selects the canonical release recipes, including
-the staged peer images and current web/provider overrides. Use this wrapper
-with the usual Compose subcommands; a bare `docker compose` in a source
-checkout does not select the installed release. Inspect `config --images` and
-execution custody before any replacement. The release's predecessor wrapper
-is retained for the recorded rollback procedure.
+Start the installation with `./start.sh`, or with `docker compose` and the same
+Compose files. If a deployment adds its own override files, use one wrapper that
+always names all of them: a bare `docker compose` in a source checkout would not
+select them. Inspect `config --images` and execution custody before any replacement,
+and keep the predecessor's files for rollback.
 
 The web image includes the pinned public tokenizer tables under
 `/opt/marginalia/tokenizer-cache`, selected by `TIKTOKEN_CACHE_DIR`. Cold
@@ -37,15 +35,16 @@ an unrestricted `docker inspect` or environment dump in qualification records.
 
 ## Configure the backup destination
 
-Copy `.env.example` to the untracked `.env` and configure the NFS export:
+Backups go to `./backups` unless configured otherwise. Set
+`MARGINALIA_BACKUP_HOST_PATH` in the untracked `.env` to use another directory. Storage on
+a different machine protects against losing this one; to use an NFS export:
 
 ```bash
-MARGINALIA_BACKUP_NFS_HOST=198.51.100.10
-MARGINALIA_BACKUP_NFS_EXPORT=/mnt/nfs1/marginalia
+MARGINALIA_BACKUP_NFS_HOST=nas.example.org
+MARGINALIA_BACKUP_NFS_EXPORT=/export/marginalia
 MARGINALIA_BACKUP_NFS_VERSION=4
 MARGINALIA_BACKUP_NFS_VOLUME=marginalia_backups_nfs
 MARGINALIA_BACKUP_REQUIRE_REMOTE=true
-MARGINALIA_DEPLOYMENT_ID=household-compose
 ```
 
 The start scripts automatically include `docker-compose.nfs.yml` when either
@@ -57,18 +56,31 @@ refuses backup creation unless `/backups` is on NFS, CIFS/SMB, or SSHFS.
 
 For a conventional Docker installation, a host-mounted NAS remains available
 as a fallback: leave the NFS variables unset and set
-`MARGINALIA_BACKUP_HOST_PATH=/mnt/nfs1/marginalia`. Confirm that mount first:
+`MARGINALIA_BACKUP_HOST_PATH=/mnt/backups/marginalia`. Confirm that mount first:
 
 ```bash
-findmnt -T /mnt/nfs1/marginalia
-test -d /mnt/nfs1/marginalia
-test -w /mnt/nfs1/marginalia
+findmnt -T /mnt/backups/marginalia
+test -d /mnt/backups/marginalia
+test -w /mnt/backups/marginalia
 ```
 
 In the UI, choose a workspace, open **Backups**, and set its schedule, UTC
-hour, retention, and NAS subdirectory. A workspace is disabled by default.
+hour, retention, and backup subdirectory. A workspace is disabled by default.
 Manual **Back up now** works independently of the schedule switch and always
 verifies the archive before reporting success.
+
+## Workspace and context identity
+
+A new installation starts with one workspace named `My writing`, which can be renamed
+in the UI. Workspace IDs, names and project links are stored in the library and never
+change when the application's defaults do.
+
+`GOVERNOR_CONTEXT_ID` names the directory that holds the default project. Leave it unset:
+the application then uses the value recorded in the existing library, or `default` for a
+new one. An installation that set it explicitly should keep its setting. When upgrading
+data that predates the library file, set it to the existing directory name under
+`/data/.marginalia/contexts` first; startup refuses to begin a new library beside
+existing writing until you do.
 
 ## Startup and migration safety
 
@@ -77,7 +89,6 @@ Every web start migrates the state layout and runs this before serving requests:
 ```bash
 python3 -m gov_webui.ops \
   --data-root /data \
-  --context-id erin-writing \
   preflight --apply-migrations
 ```
 
@@ -85,7 +96,7 @@ Preflight rejects unreadable records and schema versions newer than the image.
 The schema-1-to-2 library migration first writes
 `library.pre-schema-2.json`, then atomically writes the new library and a
 `library.migration-1-2.json` SHA-256 receipt. It assigns existing content to
-the `Erin` workspace; it does not rewrite session, canon, manuscript, or
+the default workspace; it does not rewrite session, canon, manuscript, or
 artifact content. Explicit apply mode also opens existing generation and
 executor-attempt stores under the root writer lock when their integrity checks
 pass and their schemas have supported migrations. It reruns the complete
@@ -97,7 +108,7 @@ Inspect the same checks without applying a migration:
 ```bash
 docker compose exec -T marginalia \
   python3 -m gov_webui.ops --data-root /data \
-  --context-id erin-writing preflight
+  preflight
 ```
 
 ## Previous-image rollback barrier
@@ -147,9 +158,9 @@ behavior require their own configured-storage witnesses.
 The Docker health check uses `/health/ready`. Build SHA, build time, image ref,
 and deployment ID are also stored in every backup manifest.
 
-## Research on the household appliance
+## Research
 
-Use the existing household URL for writer acceptance. Enable the Wikipedia
+Enable the Wikipedia
 adapter with `MARGINALIA_RESEARCH_RETRIEVAL=wikipedia` in the web overlay.
 [Research Mode](RESEARCH_MODE.md) describes the composer and its disclosure
 boundary. The supported generation worker and enrolled provider daemon
@@ -176,7 +187,7 @@ image.
 The appliance is a multi-process custody system. Replacing web does not abandon
 worker custody, but replacing provider or worker during an active call may leave
 a provider outcome unknown. Unknown is not automatically retryable. Do not
-rebuild or recreate a household stack while someone is writing. Announce a
+rebuild or recreate a running stack while someone is writing. Announce a
 quiet window, turn off new project dispatches, inspect all non-terminal work,
 take and verify a backup, and then replace every service with the same qualified
 digest. A zero count is a preflight signal, not a drain lock.
@@ -309,15 +320,15 @@ The UI is the normal path. The equivalent operator commands are:
 ```bash
 docker compose exec -T marginalia \
   python3 -m gov_webui.ops --data-root /data --backup-root /backups \
-  --context-id erin-writing backup --workspace-id erin
+  backup --workspace-id WORKSPACE_ID
 
 docker compose exec -T marginalia \
   python3 -m gov_webui.ops --data-root /data --backup-root /backups \
-  --context-id erin-writing verify /backups/erin/ARCHIVE.zip
+  verify /backups/SUBDIRECTORY/ARCHIVE.zip
 
 docker compose exec -T marginalia \
   python3 -m gov_webui.ops --data-root /data --backup-root /backups \
-  --context-id erin-writing restore-test /backups/erin/ARCHIVE.zip
+  restore-test /backups/SUBDIRECTORY/ARCHIVE.zip
 ```
 
 Each ZIP contains a workspace-scoped library, all project context files,
@@ -339,14 +350,14 @@ docker run --rm \
   --volume marginalia_restore_candidate:/restore \
   marginalia:local \
   python3 -m gov_webui.ops --backup-root /backups \
-  --context-id erin-writing restore /backups/erin/ARCHIVE.zip \
+  restore /backups/SUBDIRECTORY/ARCHIVE.zip \
   --target-data-root /restore
 
 docker run --rm \
   --volume marginalia_restore_candidate:/data \
   marginalia:local \
   python3 -m gov_webui.ops --data-root /data \
-  --context-id erin-writing preflight
+  preflight
 ```
 
 Only after both commands pass should an operator point a temporary Compose
@@ -375,31 +386,6 @@ to `/data`.
 See [RELIABILITY.md](RELIABILITY.md) for exact timeout layers, what each health
 signal proves, synthetic cadence, and PASS semantics.
 
-## Non-urgent operational TODOs
-
-- [x] Enable a `main` branch ruleset that requires the `quality`, `test`, and
-  `container` GitHub Actions checks while retaining an explicit, bounded
-  administrator/emergency bypass. Public PR #2 and ruleset 25199414 implement
-  the pin and required checks; administrator bypass applies to pull requests.
-- [x] Route recurring synthetic failures through the existing operator Slack
-  route. The scheduled observer consumes the existing JSONL; two consecutive
-  failures notify the operator and a successful probe clears the alert. Source
-  and observer freshness are supervised separately. Installation, verification
-  and rollback are in [synthetic monitoring](../tools/monitoring/README.md).
-- [x] Perform and document a blank-host restore drill from Marginalia backups.
-  Rebuild the service on a clean host, verify the restored writing and service
-  readiness, retain the original data throughout the drill, and record the
-  backup identifier, image identifier, duration, and outcome.
-  The [October 16 observations](BACKLOG-EXECUTION-2026-10-16.md) verified all
-  66,371 members, keyed decryption, real external readiness and the exact
-  560-message browser view; 98 original authored-file hashes were unchanged.
-  The original guest-local observer stayed incomplete; its failed/incomplete
-  verdicts were preserved, and the separate operator-path observation passed.
-  Test VM outbound filtering can block Docker's loopback proxy. Observe the
-  actual published operator endpoint; do not weaken readiness or infer a pass
-  from a process alone. The drill did not exercise production failover or paid
-  inference. Recovery keys remain separate from image and backup archives.
-
 ## Bounded-context rollout
 
 Back up and verify the target workspace before activation. Context planning,
@@ -408,21 +394,21 @@ validation, deactivation, and activation do not call a provider. Only
 
 ```bash
 docker compose exec -T marginalia python3 -m gov_webui.ops \
-  --data-root /data --context-id erin-writing \
+  --data-root /data \
   context-plan --project-id PROJECT_ID
 
 docker compose exec -T marginalia python3 -m gov_webui.ops \
-  --data-root /data --context-id erin-writing \
+  --data-root /data \
   --model-config /path/to/models.json \
   --maintenance-model claude-context-summary \
   context-build --project-id PROJECT_ID
 
 docker compose exec -T marginalia python3 -m gov_webui.ops \
-  --data-root /data --context-id erin-writing \
+  --data-root /data \
   context-validate --project-id PROJECT_ID
 
 docker compose exec -T marginalia python3 -m gov_webui.ops \
-  --data-root /data --context-id erin-writing \
+  --data-root /data \
   context-activate --project-id PROJECT_ID
 ```
 
@@ -467,7 +453,7 @@ Rollback is immediate and provider-free:
 
 ```bash
 docker compose exec -T marginalia python3 -m gov_webui.ops \
-  --data-root /data --context-id erin-writing \
+  --data-root /data \
   context-deactivate --project-id PROJECT_ID
 ```
 
@@ -476,26 +462,3 @@ content-free `context_allocation` logs (full, summary, recent, prompt, and
 predicted-provider token counts), maintenance failures, and provider latency.
 Do not raise provider timeouts, delete history, or activate a project whose
 validation report is not ready.
-
-
-## Host storage reserve
-
-Operator-confirmed policy, 2026-10-04: keep at least **60 GiB free separately
-on `/` and `/data`** (64,424,509,440 bytes on each filesystem). This is the
-established late-September campaign floor, not a value inferred from today's
-capacity. Cleanup may restore that reserve; campaigns must not lower it.
-
-Prefer `/data` for worktrees, build caches, fixtures and temporary build
-artifacts. Before material allocation, the campaign storage owner records free
-blocks/inodes, active tenants and aggregate expected allocation, then rechecks
-immediately before allocation. Root filesystem headroom is not permission to
-place active campaign builds there. Existing installed runtime destinations,
-such as the Docker daemon's fixed image store, require their own bounded
-allocation accounting. Do not silently relocate them or prune unrelated data.
-
-`/mnt/nfs1` may hold durable archive artifacts after mount/capacity/custody
-verification. Active builds and correctness must not depend on NFS availability.
-Every nontrivial campaign includes exact-object storage closeout, retaining
-required evidence, unique commits and verified rollback while disposing only
-owned outputs whose dependencies have ended. Missing tenant measurements and
-concurrent host allocations remain explicit unknowns.

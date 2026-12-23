@@ -95,10 +95,10 @@ def _new_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     root = tmp_path / "data"
     lock = WriterLock(root, create=True)
     migrate_state_layout(root, writer_lock=lock)
-    context = contexts_root(root) / "erin-writing"
+    context = contexts_root(root) / "novel-writing"
     library = LibraryStore(
         shared_root(root) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=lock,
     )
     project = library.get_project("default")
@@ -139,13 +139,13 @@ def _new_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     )
     capture = reviews.add(
         kind="world_rule",
-        subject="Halo",
-        statement="Halo cannot serve again.",
+        subject="Wren",
+        statement="Wren cannot sail again.",
     )
     request = SimpleNamespace(
         capture_type="world_rule",
-        name="Halo",
-        description="Halo cannot serve again.",
+        name="Wren",
+        description="Wren cannot sail again.",
         project_id=project.id,
         closes_category="military service",
     )
@@ -246,7 +246,7 @@ def test_previous_artifact_write_preserves_new_revision_state(tmp_path, monkeypa
 
     assert observed["current_version"] == 3
     reopened = ArtifactStore(
-        state["root"] / ".governor" / "erin-writing" / ".governor",
+        state["root"] / ".governor" / "novel-writing" / ".governor",
         writer_lock=WriterLock(state["root"], create=False),
     )
     meta, content, _ = reopened.get(state["artifact_id"])
@@ -264,9 +264,9 @@ def test_previous_canon_write_preserves_review_and_authority(tmp_path, monkeypat
     observed = _run_old_writer("write-canon", state)
 
     assert observed["anchor"] == "rule-old"
-    context = state["root"] / ".governor" / "erin-writing"
+    context = state["root"] / ".governor" / "novel-writing"
     registry = create_registry(context / ".governor")
-    assert registry.get("rule-1").description == "Halo: Halo cannot serve again."
+    assert registry.get("rule-1").description == "Wren: Wren cannot sail again."
     assert registry.get("rule-old").description == "Canon added by previous image"
     reviews = CanonReviewStore(
         context / "marginalia" / "canon-review.json", project_id=state["project_id"]
@@ -284,7 +284,7 @@ def test_previous_project_write_reopens_without_lost_state(tmp_path, monkeypatch
     observed = _run_old_writer("write-project", state)
 
     assert observed["attempt_state"] == "reserved"
-    context = state["root"] / ".governor" / "erin-writing"
+    context = state["root"] / ".governor" / "novel-writing"
     creative = CreativeProjectStore(context, state["context_id"]).get()
     assert creative.project_brief == "Brief written by previous image"
     assert creative.collaborator_stance == "Original stance"
@@ -297,7 +297,7 @@ def test_previous_project_write_reopens_without_lost_state(tmp_path, monkeypatch
     assert sessions.get(state["session_id"]).title == "Title written by previous image"
     assert sessions.get(state["deleted_session_id"]) is None
     library = LibraryStore(
-        state["root"] / "marginalia" / "library.json", default_context_id="erin-writing"
+        state["root"] / "marginalia" / "library.json", default_context_id="novel-writing"
     )
     assert library.get_project(state["project_id"]).name == "Name written by previous image"
     assert not library.has_conversation(state["deleted_session_id"])
@@ -319,7 +319,7 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
 
 def test_unresolved_promotion_refuses_old_writer_without_mutation(tmp_path, monkeypatch) -> None:
     state = _new_state(tmp_path, monkeypatch)
-    context = state["root"] / ".governor" / "erin-writing"
+    context = state["root"] / ".governor" / "novel-writing"
     reviews = CanonReviewStore(
         context / "marginalia" / "canon-review.json", project_id=state["project_id"]
     )
@@ -352,7 +352,7 @@ def test_duplicate_session_tombstone_refuses_old_writer_without_mutation(
     tmp_path, monkeypatch
 ) -> None:
     state = _new_state(tmp_path, monkeypatch)
-    sessions = state["root"] / ".governor" / "erin-writing" / "sessions"
+    sessions = state["root"] / ".governor" / "novel-writing" / "sessions"
     tombstone = sessions / ".deleted" / f"{state['session_id']}.json"
     tombstone.parent.mkdir(exist_ok=True)
     tombstone.write_bytes((sessions / f"{state['session_id']}.json").read_bytes())

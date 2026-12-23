@@ -507,7 +507,7 @@ def test_closed_operator_profile_refuses_scope_changes(fixture, variant):
     elif variant == "nonliteral_origin":
         p["endpoint"] = "http://example.com:4101"
     elif variant == "remote_isolated":
-        p["endpoint"] = "http://198.51.100.30:4101"
+        p["endpoint"] = "http://192.0.2.30:4101"
     elif variant == "wrong_namespace":
         p["compose"]["project_name"] = "household"
     elif variant == "config_outside":
@@ -1293,22 +1293,25 @@ def household_profile(p):
         "generation": "marginalia-generation",
         "provider": "marginalia-providerd",
     }
-    p["compose"]["cwd"] = "/opt/marginalia-stack"
-    p["compose"]["env_file"]["path"] = "/opt/marginalia-stack/.env.ag-ng"
+    p["source_root"] = "/srv/marginalia-jobs/job-1/source"
+    p["state_root"] = "/srv/marginalia-remediation-state"
+    p["compose"]["cwd"] = "/srv/marginalia-stack"
+    p["compose"]["env_file"]["path"] = "/srv/marginalia-stack/.env.ag-ng"
     paths = [
-        "/opt/marginalia-stack/compose.ag-ng-base.yaml",
-        "/opt/marginalia-stack/compose.ag-ng-overlay.yaml",
-        "/srv/marginalia/qualification/compose-work/qualified/base/compose.candidate.yaml",
-        "/srv/marginalia/qualification/compose-work/qualified/web1/compose.web-new.yaml",
-        "/srv/marginalia/qualification/compose-work/qualified/web2/compose.web-new.yaml",
+        "/srv/marginalia-stack/compose.ag-ng-base.yaml",
+        "/srv/marginalia-stack/compose.ag-ng-overlay.yaml",
+        "/srv/marginalia-releases/qualified/base/compose.candidate.yaml",
+        "/srv/marginalia-releases/qualified/web1/compose.web-new.yaml",
+        "/srv/marginalia-releases/qualified/web2/compose.web-new.yaml",
     ]
     p["compose"]["files"] = [{"path": path, "sha256": BINARY} for path in paths]
     peers = {s: {"image": NEW, "source_revision": NEW_REV} for s in module.HOUSEHOLD}
     peers["marginalia"] = {"image": OLD, "source_revision": OLD_REV}
     p["household"] = {
-        "schema": "marginalia.household-installation/v1",
+        "schema": "marginalia.household-installation/v2",
+        "release_root": "/srv/marginalia-releases",
         "admission": {
-            "path": "/opt/marginalia-stack/remediation/admission.json",
+            "path": "/srv/marginalia-stack/remediation/admission.json",
             "sha256": BINARY,
         },
         "runtime_correspondence_sha256": BINARY,
@@ -1330,6 +1333,13 @@ def test_household_exact_five_overlay_mixed_predecessor_profile(fixture):
     for case in (
         "extra_overlay",
         "outside_overlay",
+        "relocated_base",
+        "relocated_environment",
+        "release_root_is_source",
+        "release_root_too_broad",
+        "release_root_beside_source",
+        "release_root_is_state",
+        "installation_inside_source",
         "web_predecessor",
         "extra_service",
         "missing_peer",
@@ -1339,6 +1349,22 @@ def test_household_exact_five_overlay_mixed_predecessor_profile(fixture):
             changed["compose"]["files"].append(changed["compose"]["files"][-1])
         if case == "outside_overlay":
             changed["compose"]["files"][2]["path"] = "/tmp/compose.candidate.yaml"
+        if case == "relocated_base":
+            changed["compose"]["files"][0]["path"] = "/srv/other/compose.ag-ng-base.yaml"
+        if case == "relocated_environment":
+            changed["compose"]["env_file"]["path"] = "/srv/other/.env.ag-ng"
+        if case == "release_root_is_source":
+            changed["household"]["release_root"] = changed["source_root"]
+        if case == "release_root_too_broad":
+            changed["household"]["release_root"] = "/srv"
+        if case == "release_root_beside_source":
+            changed["household"]["release_root"] = str(
+                Path(changed["source_root"]).parent / "mechanics"
+            )
+        if case == "release_root_is_state":
+            changed["household"]["release_root"] = changed["state_root"]
+        if case == "installation_inside_source":
+            changed["compose"]["cwd"] = changed["source_root"] + "/deploy"
         if case == "web_predecessor":
             changed["household"]["predecessor_artifacts"]["marginalia"]["image"] = NEW
         if case == "extra_service":

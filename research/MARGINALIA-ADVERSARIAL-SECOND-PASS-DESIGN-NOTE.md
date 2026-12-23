@@ -19,12 +19,12 @@ Marginalia has crossed the threshold where a second model buys real reliability.
 The canon authority boundary shipped a policy that decides *whether* a finding
 may change canon; it cannot judge whether the finding is any good. Nothing
 currently reviews a model-produced interpretation before it becomes a durable
-proposal, and the recent incident showed what that costs: a debugging pass
-produced several confident readings of an author's world rules, each of which
-looked like a defect and none of which was.
+proposal, and the cost is known: an analysis pass can produce several confident
+readings of an author's world rules, each of which looks like a defect and none
+of which is.
 
-The boundary caught them — none could authorize a mutation — but only because
-the author kept correcting them. That is the wrong reviewer.
+The boundary catches them — none can authorize a mutation — but only while the
+author keeps correcting them. That is the wrong reviewer.
 
 ## 2. The pattern
 
@@ -68,7 +68,7 @@ Not "model A and model B both solve it". The roles differ:
 laundering, missing evidence, or lossy transformation. Do not propose
 improvements unless you can point at a defect.*
 
-That last clause is load-bearing and comes directly from the incident. An
+That last clause is load-bearing and answers that failure. An
 unconstrained second model does what the first one did: invents a clever
 alternate reading and calls it debugging. The challenger is not asked whether it
 would have written the canon differently. It is asked whether the producer's

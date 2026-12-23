@@ -41,7 +41,7 @@ def _populated_manager(tmp_path: Path) -> tuple[WorkspaceBackupManager, str]:
     backup_root = tmp_path / "backups"
     library = LibraryStore(
         shared_root(data_root) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(shared_root(data_root) / "library.json", create=True),
     )
     project = library.default_project()
@@ -54,7 +54,7 @@ def _populated_manager(tmp_path: Path) -> tuple[WorkspaceBackupManager, str]:
     session = sessions.create(project.context_id, title="Existing chapter")
     sessions.append_message(
         session.id,
-        SessionMessage.create("user", "The lantern remains exactly where Erin left it."),
+        SessionMessage.create("user", "The lantern remains exactly where Mara left it."),
     )
     library.add_conversation(session.id, project.id)
 
@@ -73,7 +73,7 @@ def _populated_manager(tmp_path: Path) -> tuple[WorkspaceBackupManager, str]:
     manager = WorkspaceBackupManager(
         data_root=data_root,
         backup_root=backup_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         deployment={"build_sha": "abc123"},
     )
     return manager, session.id
@@ -115,7 +115,7 @@ def test_backup_verifies_and_survives_real_restore_rehearsal(tmp_path):
         )
     )
 
-    created = manager.create("erin")
+    created = manager.create("default")
     path = Path(created["path"])
     verified = manager.verify(path)
     restored = manager.restore_test(path)
@@ -126,7 +126,7 @@ def test_backup_verifies_and_survives_real_restore_rehearsal(tmp_path):
     assert created["integrity_verified"] is True
     assert path.with_suffix(".zip.sha256").is_file()
     assert verified["outer_checksum_verified"] is True
-    assert verified["workspace_id"] == "erin"
+    assert verified["workspace_id"] == "default"
     assert verified["project_count"] == 1
     assert verified["conversation_count"] == 1
     assert restored["restore_tested"] is True
@@ -156,7 +156,7 @@ def test_backup_roundtrip_preserves_generated_revision_provenance(tmp_path):
         source_conversation_id="session-source",
         source_message_id="assistant-source",
     )
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     assert manager.restore_test(archive)["restore_tested"] is True
     isolated = tmp_path / "isolated-restore"
     manager.restore(archive, target_data_root=isolated)
@@ -205,13 +205,13 @@ def test_backup_roundtrip_preserves_preconversation_prompt_draft(tmp_path):
         0,
     )
 
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     assert manager.restore_test(archive)["restore_tested"] is True
     restored_root = tmp_path / "restored-prompt-draft"
     manager.restore(archive, target_data_root=restored_root)
     restored_library = LibraryStore(
         shared_root(restored_root) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(
             shared_root(restored_root) / "library.json", create=True
         ),
@@ -252,7 +252,7 @@ def test_backup_keeps_ciphertext_and_restores_only_with_separate_key(tmp_path):
     )
     evidence_id = reference.reference.rsplit(":", 1)[1]
 
-    archive_path = Path(manager.create("erin")["path"])
+    archive_path = Path(manager.create("default")["path"])
     with zipfile.ZipFile(archive_path) as archive:
         names = set(archive.namelist())
         blob_name = (
@@ -286,7 +286,7 @@ def test_backup_keeps_ciphertext_and_restores_only_with_separate_key(tmp_path):
 
 def test_backup_tampering_and_nonempty_restore_are_rejected(tmp_path):
     manager, _ = _populated_manager(tmp_path)
-    source = Path(manager.create("erin")["path"])
+    source = Path(manager.create("default")["path"])
     tampered = tmp_path / "tampered.zip"
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(tampered, "w") as changed:
         for member in original.infolist():
@@ -312,12 +312,12 @@ def test_retention_removes_only_old_workspace_archives(tmp_path):
         manager.library_path,
         default_context_id=manager.default_context_id,
         writer_lock=generation_writer_lock(manager.library_path, create=True),
-    ).update_workspace("erin", backup_retention_count=2)
+    ).update_workspace("default", backup_retention_count=2)
 
     for _ in range(3):
-        manager.create("erin")
+        manager.create("default")
 
-    records = manager.list("erin")
+    records = manager.list("default")
     assert len(records) == 2
     assert all(Path(item["path"]).with_suffix(".zip.sha256").is_file() for item in records)
 
@@ -331,7 +331,7 @@ def test_remote_required_never_falls_back_to_local_disk(tmp_path):
     assert status["require_remote"] is True
     assert status["usable"] is False
     with pytest.raises(BackupError, match="must be a remote filesystem"):
-        manager.create("erin")
+        manager.create("default")
 
 
 def _live_wal_database(directory: Path) -> tuple[Path, sqlite3.Connection]:
@@ -394,7 +394,7 @@ def test_sqlite_snapshot_tolerates_a_read_only_source_directory(tmp_path):
 
 def test_clean_root_is_verified_only_after_restore_rehearsal(tmp_path):
     manager, _ = _populated_manager(tmp_path)
-    created = manager.create("erin")
+    created = manager.create("default")
     checked = manager.verify(Path(created["path"]))
     rehearsed = manager.restore_test(Path(created["path"]))
     for result in (created, checked, rehearsed):
@@ -406,7 +406,7 @@ def test_clean_root_is_verified_only_after_restore_rehearsal(tmp_path):
 
 def test_archive_claim_does_not_replace_semantic_verification(tmp_path):
     manager, _ = _populated_manager(tmp_path)
-    created = manager.create("erin")
+    created = manager.create("default")
     original = Path(created["path"])
     forged = tmp_path / "claimed-verified.zip"
     with zipfile.ZipFile(original) as source, zipfile.ZipFile(forged, "w") as target:
@@ -493,7 +493,7 @@ def test_concurrent_capture_detaches_before_writers_and_verifies(tmp_path, monke
 
     monkeypatch.setattr(manager, "_collect", paused_collect)
     try:
-        created = manager.create("erin")
+        created = manager.create("default")
         for thread in threads:
             thread.join(timeout=5)
         assert not errors, errors
@@ -523,7 +523,7 @@ def test_semantic_restore_rejects_missing_promoted_anchor(tmp_path):
         writer_lock=WriterLock(manager.data_root, create=True),
     )
     reviews.add(kind="world_rule", statement="Missing canon")
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/marginalia/canon-review.json"
     with zipfile.ZipFile(archive) as source:
         review = json.loads(source.read(member))
@@ -558,7 +558,7 @@ def test_semantic_restore_rejects_artifact_hash_mismatch(tmp_path):
         context / ".governor", writer_lock=WriterLock(manager.data_root, create=True)
     )
     artifact, _, _ = store.create(title="Scene", content="original")
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     damaged = tmp_path / "damaged-artifact.zip"
     member = (
         f"payload/contexts/{project.context_id}/.governor/.governor/artifacts/"
@@ -584,7 +584,7 @@ def test_semantic_restore_rejects_working_copy_base_mismatch(tmp_path):
         base_version=1,
         expected_working_copy_revision=0,
     )
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/.governor/.governor/artifacts/index.json"
     with zipfile.ZipFile(archive) as source:
         index = json.loads(source.read(member))
@@ -600,7 +600,7 @@ def test_semantic_restore_rejects_malformed_prompt_draft(tmp_path):
     manager, _ = _populated_manager(tmp_path)
     project = manager._library().default_project()
     context = contexts_root(manager.data_root) / project.context_id
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/marginalia/prompt-drafts.json"
     damaged = tmp_path / "damaged-draft.zip"
     _rewrite_archive_member(archive, damaged, member, b'{"schema_version":99,"drafts":{}}')
@@ -617,7 +617,7 @@ def test_semantic_restore_rejects_unreadable_tombstone(tmp_path):
     tombstone = context / "sessions" / ".deleted" / f"{session_id}.json"
     tombstone.parent.mkdir()
     live.replace(tombstone)
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/sessions/.deleted/{session_id}.json"
     damaged = tmp_path / "damaged-tombstone.zip"
     _rewrite_archive_member(archive, damaged, member, b'{"id":"wrong-identity"}')
@@ -661,7 +661,7 @@ def test_semantic_restore_rejects_unrecoverable_promotion_intent(tmp_path):
     )
     capture = reviews.add(kind="world_rule", statement="Original capture")
     _write_promotion_intent(context, project, capture)
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/marginalia/canon-promotions.json"
     with zipfile.ZipFile(archive) as source:
         journal = json.loads(source.read(member))
@@ -690,7 +690,7 @@ def test_restore_rehearsal_reconciles_pending_intent_and_tombstone(tmp_path):
     tombstone = context / "sessions" / ".deleted" / f"{session_id}.json"
     tombstone.parent.mkdir()
     live.replace(tombstone)
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
 
     restored = manager.restore_test(archive)
 
@@ -707,8 +707,8 @@ def test_failed_rehearsal_preserves_prior_archive_and_skips_retention(tmp_path):
         manager.library_path,
         default_context_id=manager.default_context_id,
         writer_lock=WriterLock(manager.data_root, create=True),
-    ).update_workspace("erin", backup_retention_count=1)
-    first = Path(manager.create("erin")["path"])
+    ).update_workspace("default", backup_retention_count=1)
+    first = Path(manager.create("default")["path"])
     project = manager._library().default_project()
     context = contexts_root(manager.data_root) / project.context_id
     reviews = CanonReviewStore(
@@ -720,9 +720,9 @@ def test_failed_rehearsal_preserves_prior_archive_and_skips_retention(tmp_path):
     reviews.resolve(capture.id, status="accepted", promoted_to="rule-1")
 
     with pytest.raises(BackupError):
-        manager.create("erin")
+        manager.create("default")
 
-    assert [Path(record["path"]) for record in manager.list("erin")] == [first]
+    assert [Path(record["path"]) for record in manager.list("default")] == [first]
     assert first.is_file()
     assert first.with_suffix(".zip.sha256").is_file()
 
@@ -736,7 +736,7 @@ def test_capture_without_existing_writer_lock_fails_closed(tmp_path):
     (application_root(manager.data_root) / "writer.lock").unlink()
 
     with pytest.raises(WriterLockRequired):
-        manager.create("erin")
+        manager.create("default")
     assert not list(manager.backup_root.rglob("*.zip"))
 
 
@@ -754,7 +754,7 @@ def test_semantic_restore_rejects_snapshot_hash_mismatch(tmp_path):
         name="Recovery point",
         payload={"conversations": [], "artifacts": [], "manuscript": {"nodes": []}},
     )
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/snapshots/{project.id}/content/{snapshot.id}.json"
     damaged = tmp_path / "damaged-snapshot.zip"
     _rewrite_archive_member(archive, damaged, member, b'{"changed":true}')
@@ -767,7 +767,7 @@ def test_semantic_restore_rejects_snapshot_hash_mismatch(tmp_path):
 def test_semantic_restore_rejects_unopenable_session_records(tmp_path, kind):
     manager, session_id = _populated_manager(tmp_path)
     project = manager._library().default_project()
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     member = f"payload/contexts/{project.context_id}/sessions/{session_id}.json"
     damaged = tmp_path / f"damaged-{kind}.zip"
     with zipfile.ZipFile(archive) as source, zipfile.ZipFile(damaged, "w") as changed:
@@ -797,7 +797,7 @@ def test_semantic_restore_rejects_unopenable_session_records(tmp_path, kind):
 
 def test_semantic_restore_requires_project_context_directory(tmp_path):
     manager, _ = _populated_manager(tmp_path)
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     damaged = tmp_path / "damaged-missing-context.zip"
     with zipfile.ZipFile(archive) as source:
         manifest = json.loads(source.read("manifest.json"))
@@ -827,7 +827,7 @@ def test_restore_migrates_supported_attempt_schema_before_preflight(tmp_path):
     ExecutorAttemptStore(attempt_path, writer_lock=lock)
     with sqlite3.connect(attempt_path) as connection:
         connection.execute("PRAGMA user_version=0")
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
 
     restored = manager.restore_test(archive)
 

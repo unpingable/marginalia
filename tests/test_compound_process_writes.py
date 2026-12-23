@@ -21,7 +21,7 @@ def _artifact(root: Path, store: ArtifactStore, title: str):
 def _child(kind: str, root: Path, label: str, ready, start, loaded, outcomes) -> None:
     try:
         lock = WriterLock(root, create=False)
-        context = contexts_root(root) / "erin-writing"
+        context = contexts_root(root) / "novel-writing"
         if kind == "artifact":
             store = ArtifactStore(context / ".governor", writer_lock=lock)
             original = store._load_index
@@ -111,7 +111,7 @@ def _run_two(kind: str, root: Path, first: str, second: str, *, synchronized: bo
 
 def test_artifact_updates_in_two_processes_retain_both_indexes(tmp_path: Path) -> None:
     lock = WriterLock(tmp_path, create=True)
-    context = contexts_root(tmp_path) / "erin-writing"
+    context = contexts_root(tmp_path) / "novel-writing"
     store = ArtifactStore(context / ".governor", writer_lock=lock)
     first = _artifact(tmp_path, store, "first")
     second = _artifact(tmp_path, store, "second")
@@ -125,7 +125,7 @@ def test_artifact_updates_in_two_processes_retain_both_indexes(tmp_path: Path) -
 
 def test_canon_adds_in_two_processes_allocate_distinct_ids_and_retain_both(tmp_path: Path) -> None:
     lock = WriterLock(tmp_path, create=True)
-    context = contexts_root(tmp_path) / "erin-writing"
+    context = contexts_root(tmp_path) / "novel-writing"
     CanonReviewStore(
         context / "marginalia" / "canon-review.json",
         project_id="default",
@@ -146,7 +146,7 @@ def test_canon_adds_in_two_processes_allocate_distinct_ids_and_retain_both(tmp_p
 
 def test_manuscript_creates_in_two_processes_retain_both_nodes(tmp_path: Path) -> None:
     lock = WriterLock(tmp_path, create=True)
-    context = contexts_root(tmp_path) / "erin-writing"
+    context = contexts_root(tmp_path) / "novel-writing"
     ManuscriptStore(context / "marginalia" / "manuscript.json", writer_lock=lock)
 
     _run_two("manuscript", tmp_path, "first", "second")

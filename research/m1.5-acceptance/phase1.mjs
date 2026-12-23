@@ -3,13 +3,11 @@ import path from "node:path";
 import {createRequire} from "node:module";
 
 const require = createRequire(import.meta.url);
-const playwrightRoot = process.env.PLAYWRIGHT_ROOT
-  || "/home/user1/.npm/_npx/e41f203b7505f1fb/node_modules/playwright";
+const playwrightRoot = process.env.PLAYWRIGHT_ROOT || "playwright";
 const {chromium} = require(playwrightRoot);
 
 const baseURL = process.env.MARGINALIA_URL || "http://localhost:8011";
-const chromePath = process.env.CHROMIUM_PATH
-  || "/home/user1/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome";
+const chromePath = process.env.CHROMIUM_PATH || chromium.executablePath();
 const evidenceRoot = path.resolve("research/m1.5-acceptance");
 const screenshots = path.join(evidenceRoot, "screenshots");
 fs.mkdirSync(screenshots, {recursive: true});

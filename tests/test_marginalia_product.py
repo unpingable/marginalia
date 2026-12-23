@@ -68,7 +68,7 @@ def product_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         adapter, "GOVERNOR_CONTEXTS_DIR", str(tmp_path / "data/.marginalia/contexts")
     )
-    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "erin-novel")
+    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "sample-novel")
     monkeypatch.setattr(adapter, "GOVERNOR_MODE", "fiction")
     monkeypatch.setattr(adapter, "GOVERNOR_AUTH_TOKEN", "")
     adapter._bridge = None
@@ -146,11 +146,11 @@ def test_cross_origin_access_requires_an_explicit_origin(monkeypatch) -> None:
 
     monkeypatch.setenv(
         "MARGINALIA_ALLOWED_ORIGINS",
-        "https://writing.example, http://198.51.100.30:4000/",
+        "https://writing.example, http://192.0.2.30:4000/",
     )
     assert adapter._allowed_origins() == [
         "https://writing.example",
-        "http://198.51.100.30:4000",
+        "http://192.0.2.30:4000",
     ]
     monkeypatch.setenv("MARGINALIA_ALLOWED_ORIGINS", "*")
     with pytest.raises(RuntimeError, match="wildcards"):
@@ -499,7 +499,7 @@ def test_project_settings_persist_and_reach_every_governed_fiction_request(
 ) -> None:
     client, adapter = product_client
     initial = client.get("/v1/project").json()
-    assert initial["context_id"] == "erin-novel"
+    assert initial["context_id"] == "sample-novel"
     assert initial["has_guidance"] is False
 
     saved = client.put(
@@ -1803,12 +1803,11 @@ def test_lookahead_stale_summary_still_admits_when_the_real_context_fits(
 
     `choose_summary_prefix` reserves `summary_max_tokens` because it is planning
     for a summary that does not exist yet. The summary in hand is usually smaller.
-    This case previously blocked the writer and told her preparation was in
-    progress while maintenance produced coverage the turn never needed — which is
-    what put a six-minute stall in front of a live session on 2026-09-06.
+    This case previously blocked the writer and reported preparation in progress
+    while maintenance produced coverage the turn never needed.
 
     Maintenance is still scheduled; it simply runs behind the writer instead of
-    in front of her.
+    in front.
     """
     client, adapter = product_client
     session = _seed_long_product_session(client, adapter)
@@ -2012,22 +2011,22 @@ def test_accepting_two_facts_about_one_character_preserves_both(product_client) 
             client,
             adapter,
             kind="character",
-            subject="Halo",
-            statement="already established as a ghost-interpreter",
+            subject="Wren",
+            statement="already established as a tide-reader",
         ).status_code
         == 200
     )
     assert (
         _accept(
-            client, adapter, kind="character", subject="Halo", statement="uses they/them pronouns"
+            client, adapter, kind="character", subject="Wren", statement="walks with a cane"
         ).status_code
         == 200
     )
 
     characters = client.get("/v1/story/characters").json()["characters"]
-    halo = next(c for c in characters if c["id"] == "char-halo")
-    assert "ghost-interpreter" in halo["description"]
-    assert "they/them" in halo["description"]
+    wren = next(c for c in characters if c["id"] == "char-wren")
+    assert "tide-reader" in wren["description"]
+    assert "walks with a cane" in wren["description"]
 
 
 def test_repeated_acceptance_of_the_same_statement_does_not_duplicate(product_client) -> None:
@@ -2038,19 +2037,19 @@ def test_repeated_acceptance_of_the_same_statement_does_not_duplicate(product_cl
 
     # Queue both before either is resolved, so the store's standing-resolution
     # guard is not what is under test here.
-    first = store.add(kind="character", subject="Margie", statement="a salvager in Doverton")
+    first = store.add(kind="character", subject="Odile", statement="a chandler in Saltmere")
     second = store.add(
-        kind="character", subject="Margie", statement="a salvager in Doverton ", message_id="m2"
+        kind="character", subject="Odile", statement="a chandler in Saltmere ", message_id="m2"
     )
     for candidate in (first, second):
         client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
-    margie = next(
+    odile = next(
         c
         for c in client.get("/v1/story/characters").json()["characters"]
-        if c["id"] == "char-margie"
+        if c["id"] == "char-odile"
     )
-    assert margie["description"].count("a salvager in Doverton") == 1
+    assert odile["description"].count("a chandler in Saltmere") == 1
 
 
 def test_promoted_constraint_keeps_its_subject(product_client) -> None:
@@ -2061,13 +2060,13 @@ def test_promoted_constraint_keeps_its_subject(product_client) -> None:
         client,
         adapter,
         kind="constraint",
-        subject="Halo",
-        statement="serve again, because Army policy bars former specialists",
+        subject="Wren",
+        statement="sail again, because guild rules bar former pilots",
     )
     assert response.status_code == 200
 
     forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
-    assert any(item["description"].startswith("Halo:") for item in forbidden)
+    assert any(item["description"].startswith("Wren:") for item in forbidden)
 
 
 def test_canon_statement_without_a_referent_is_refused(product_client) -> None:
@@ -2078,8 +2077,8 @@ def test_canon_statement_without_a_referent_is_refused(product_client) -> None:
         client,
         adapter,
         kind="character",
-        subject="Halo",
-        statement="subject to the same prohibition for the same reason",
+        subject="Wren",
+        statement="bound by the same ruling for the same reason",
     )
     assert response.status_code == 422
     assert "readable as canon" in response.json()["detail"]
@@ -2091,7 +2090,7 @@ def test_self_contained_demonstrative_canon_is_accepted(product_client) -> None:
     project = adapter._project_record(None).id
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="Doverton",
+        subject="Saltmere",
         statement="This city floods every spring.",
     )
 
@@ -2109,16 +2108,16 @@ def test_accepted_character_facts_are_never_truncated(product_client) -> None:
     store = adapter._get_canon_review_store(project)
     statements = ["A" * 2500, "B" * 2500]
     for statement in statements:
-        candidate = store.add(kind="character", subject="Halo", statement=statement)
+        candidate = store.add(kind="character", subject="Wren", statement=statement)
         response = client.post(
             f"/v1/story/capture/{candidate.id}/accept",
             json={"project_id": project},
         )
         assert response.status_code == 200
 
-    [halo] = client.get(f"/v1/story/characters?project_id={project}").json()["characters"]
-    assert all(statement in halo["description"] for statement in statements)
-    assert len(halo["description"]) > 4000
+    [wren] = client.get(f"/v1/story/characters?project_id={project}").json()["characters"]
+    assert all(statement in wren["description"] for statement in statements)
+    assert len(wren["description"]) > 4000
 
 
 def test_anchor_ids_are_not_reused_after_deletion(product_client) -> None:
@@ -2185,7 +2184,7 @@ def test_ordinary_canon_containing_the_same_is_not_refused(product_client) -> No
         client,
         adapter,
         kind="character",
-        subject="Rainer",
+        subject="Lucan",
         statement="wears the same jacket in every season",
     )
     assert response.status_code == 200
@@ -2204,8 +2203,8 @@ def test_promotion_refuses_a_candidate_that_rests_on_an_interpretation(
     project = client.get("/v1/projects").json()["projects"][0]["id"]
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="robots",
-        statement="the rule should apply only to the robots currently named",
+        subject="golems",
+        statement="the rule should apply only to the golems currently named",
         warrant="scope_interpretation",
         target_anchor_id="forbid-1",
     )
@@ -2228,11 +2227,11 @@ def test_promotion_refuses_a_candidate_leaning_on_uncanonical_propositions(
     project = client.get("/v1/projects").json()["projects"][0]["id"]
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="ghost perception",
+        subject="hearing music",
         statement="this rule contradicts itself",
         warrant="contradictory_state",
         target_anchor_id="forbid-1",
-        relied_on=["world-99-having-been-human-is-sufficient"],
+        relied_on=["world-99-having-been-alive-is-sufficient"],
     )
 
     response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
@@ -2253,8 +2252,8 @@ def test_a_mechanically_provable_repair_still_promotes(product_client) -> None:
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="constraint",
-        subject="Halo",
-        statement="serve again, because Army policy bars former specialists",
+        subject="Wren",
+        statement="sail again, because guild rules bar former pilots",
         warrant="dropped_subject",
         target_anchor_id="world-1",
         relied_on=["world-1"],
@@ -2263,7 +2262,7 @@ def test_a_mechanically_provable_repair_still_promotes(product_client) -> None:
 
     assert response.status_code == 200
     forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
-    assert any(item["description"].startswith("Halo:") for item in forbidden)
+    assert any(item["description"].startswith("Wren:") for item in forbidden)
 
 
 # =============================================================================
@@ -2276,8 +2275,8 @@ def test_scope_narrowing_from_the_observed_cast_cannot_authorize_a_repair(
 ) -> None:
     """Case 5: the debugger's own closed-world step must not become warrant.
 
-    This is the incident's row 1, reduced: a rule quantified over robots, a
-    story showing robots of one kind, and an argument that the distinction is
+    A rule quantified over golems, a
+    story showing golems of one kind, and an argument that the distinction is
     immaterial *in this story*.
     """
     client, adapter = product_client
@@ -2285,30 +2284,30 @@ def test_scope_narrowing_from_the_observed_cast_cannot_authorize_a_repair(
     adapter._get_canon_review_store(project)
     client.post(
         "/v1/story/world-rules",
-        json={"project_id": project, "rule": "Robots cannot perceive ghosts."},
+        json={"project_id": project, "rule": "Golems cannot hear music."},
     )
     client.post(
         "/v1/story/world-rules",
         json={
             "project_id": project,
-            "rule": "These are the only robots in Doverton.",
+            "rule": "These are the only golems in Saltmere.",
         },
     )
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="robots",
-        statement="only the robots currently in the story are covered by this rule",
+        subject="golems",
+        statement="only the golems currently in the story are covered by this rule",
         warrant="established_closure",
         target_anchor_id="world-1",
-        category="robots",
+        category="golems",
     )
     response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 422
     assert "not state that category is complete" in response.json()["detail"]
     rules = client.get("/v1/story/world-rules").json()["rules"]
-    assert rules[0]["rule"] == "Robots cannot perceive ghosts."
+    assert rules[0]["rule"] == "Golems cannot hear music."
 
 
 def test_authoritative_enumeration_permits_closed_world_reasoning(product_client) -> None:
@@ -2318,24 +2317,24 @@ def test_authoritative_enumeration_permits_closed_world_reasoning(product_client
     adapter._get_canon_review_store(project)
     client.post(
         "/v1/story/world-rules",
-        json={"project_id": project, "rule": "Robots cannot perceive ghosts."},
+        json={"project_id": project, "rule": "Golems cannot hear music."},
     )
     client.post(
         "/v1/story/world-rules",
         json={
             "project_id": project,
-            "rule": "These are the only robots in Doverton: Jacqueline, Hope, and Misty.",
-            "closes_category": "robots",
+            "rule": "These are the only golems in Saltmere: Flint, Marl, and Slate.",
+            "closes_category": "golems",
         },
     )
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="robots",
-        statement="the rule covers Jacqueline, Hope, and Misty",
+        subject="golems",
+        statement="the rule covers Flint, Marl, and Slate",
         warrant="established_closure",
         target_anchor_id="world-1",
-        category="robots",
+        category="golems",
     )
     response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
@@ -2348,18 +2347,18 @@ def test_a_later_subtype_does_not_make_the_earlier_rule_repairable(product_clien
     project = adapter._project_record(None).id
     adapter._get_canon_review_store(project)
     for rule in (
-        "Robots cannot perceive ghosts.",
-        "Synthetic beings include robots, uploaded humans, and constructs.",
+        "Golems cannot hear music.",
+        "Made beings include golems, homunculi, and automata.",
     ):
         client.post("/v1/story/world-rules", json={"project_id": project, "rule": rule})
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="robots",
+        subject="golems",
         statement="the new subtype makes the earlier rule inconsistent",
         warrant="contradictory_state",
         target_anchor_id="world-1",
-        category="synthetic beings",
+        category="made beings",
     )
     response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
@@ -2375,15 +2374,15 @@ def test_a_candidate_making_no_extent_claim_is_unaffected(product_client) -> Non
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="constraint",
-        subject="Halo",
-        statement="serve again, because Army policy bars former specialists",
+        subject="Wren",
+        statement="sail again, because guild rules bar former pilots",
         warrant="dropped_subject",
     )
     response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 200
     forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
-    assert any(item["description"].startswith("Halo:") for item in forbidden)
+    assert any(item["description"].startswith("Wren:") for item in forbidden)
 
 
 def test_favicon_is_served_instead_of_404(product_client) -> None:
@@ -2539,8 +2538,8 @@ def _interrupt_route_accept_after_anchor(client, adapter, monkeypatch):
     project = adapter._project_record(None).id
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="Halo",
-        statement="Halo cannot serve again.",
+        subject="Wren",
+        statement="Wren cannot sail again.",
     )
 
     def fail_review(self, candidate_id, **kwargs):
@@ -2596,7 +2595,7 @@ def test_pending_intent_refuses_route_dismissal_and_edit(product_client, monkeyp
     assert response.status_code == 409, response.text
     capture = adapter._get_canon_review_store(project).get(candidate.id)
     assert capture.status == "pending"
-    assert capture.statement == "Halo cannot serve again."
+    assert capture.statement == "Wren cannot sail again."
 
 
 def test_startup_reconciles_interrupted_route_promotion(product_client, monkeypatch):
@@ -2625,8 +2624,8 @@ def test_accept_validates_latest_capture_after_external_edit(product_client):
     project = adapter._project_record(None).id
     candidate = adapter._get_canon_review_store(project).add(
         kind="character",
-        subject="Halo",
-        statement="Halo is a ghost-interpreter.",
+        subject="Wren",
+        statement="Wren is a tide-reader.",
     )
     ctx, _ = adapter._resolve_context(project)
     from gov_webui.canon_review_store import CanonReviewStore
@@ -2640,7 +2639,7 @@ def test_accept_validates_latest_capture_after_external_edit(product_client):
     with adapter._get_writer_lock().shared(), project_state_lock(ctx.root):
         external.update(
             candidate.id,
-            statement="subject to the same prohibition for the same reason",
+            statement="bound by the same ruling for the same reason",
         )
 
     response = client.post(

@@ -2,7 +2,6 @@
 set -euo pipefail
 
 DATA_ROOT="${MARGINALIA_DATA_ROOT:-/data}"
-CONTEXT_ID="${GOVERNOR_CONTEXT_ID:-marginalia}"
 MODE="${GOVERNOR_MODE:-fiction}"
 INPUT_ROOT="${MARGINALIA_INPUT_ROOT:-/run/marginalia-input}"
 
@@ -32,7 +31,7 @@ export MARGINALIA_DATA_ROOT="$DATA_ROOT"
 export MARGINALIA_CONTEXTS_DIR="${MARGINALIA_CONTEXTS_DIR:-$DATA_ROOT/.marginalia/contexts}"
 export MARGINALIA_AG_NG_ONLY=true
 
-# Bind-mounted NAS files commonly retain a non-root host UID.  Copy the two
+# Bind-mounted files commonly retain a non-root host UID.  Copy the two
 # inputs this process may read into its own root-owned container filesystem.
 # The web process never receives provider RPC or provider API credentials.
 install_private_file \
@@ -48,6 +47,14 @@ export MARGINALIA_EVIDENCE_KEY_FILE=/run/secrets/marginalia-evidence-keys.json
 
 echo "Migrating Marginalia state layout"
 python3 -m gov_webui.state_layout migrate --data-root "$DATA_ROOT"
+
+# An explicit setting wins, then the existing library's own context, then the
+# neutral default. Resolve once so preflight and the application agree.
+CONTEXT_ID="$(python3 -c 'import os, sys
+from pathlib import Path
+from gov_webui.library_store import resolve_context_id
+print(resolve_context_id(Path(sys.argv[1]), os.environ.get("GOVERNOR_CONTEXT_ID")))' "$DATA_ROOT")"
+export GOVERNOR_CONTEXT_ID="$CONTEXT_ID"
 
 echo "Checking Marginalia durable schemas"
 python3 -m gov_webui.ops --data-root "$DATA_ROOT" --context-id "$CONTEXT_ID" preflight --apply-migrations

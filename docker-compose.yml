@@ -7,7 +7,7 @@ services:
     ports:
       - "${MARGINALIA_BIND_HOST:-127.0.0.1}:${MARGINALIA_PORT:-8000}:8000"
     environment:
-      - GOVERNOR_CONTEXT_ID=${GOVERNOR_CONTEXT_ID:-erin-writing}
+      - GOVERNOR_CONTEXT_ID=${GOVERNOR_CONTEXT_ID:-}
       - GOVERNOR_MODE=fiction
       - MARGINALIA_DATA_ROOT=/data
       - MARGINALIA_CONTEXTS_DIR=/data/.marginalia/contexts
@@ -92,7 +92,7 @@ services:
     container_name: marginalia-backup
     command: ["python3", "-m", "gov_webui.backup_worker"]
     environment:
-      - GOVERNOR_CONTEXT_ID=${GOVERNOR_CONTEXT_ID:-erin-writing}
+      - GOVERNOR_CONTEXT_ID=${GOVERNOR_CONTEXT_ID:-}
       - MARGINALIA_DATA_ROOT=/data
       - MARGINALIA_BACKUP_ROOT=/backups
       - MARGINALIA_BACKUP_REQUIRE_REMOTE=${MARGINALIA_BACKUP_REQUIRE_REMOTE:-false}

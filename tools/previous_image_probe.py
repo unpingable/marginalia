@@ -92,7 +92,7 @@ def write_canon(root: Path) -> dict:
     fixture = _fixture(root)
     context = _context(root, fixture)
     registry = create_registry(context / ".governor")
-    assert registry.get("rule-1").description == "Halo: Halo cannot serve again."
+    assert registry.get("rule-1").description == "Wren: Wren cannot sail again."
     registry.register(
         Anchor(
             id="rule-old",
@@ -180,7 +180,7 @@ def assert_quiescent_for_previous_image(fixture: Path) -> None:
     with lock.exclusive():
         library = LibraryStore(
             shared_root(root) / "library.json",
-            default_context_id="erin-writing",
+            default_context_id="novel-writing",
             writer_lock=lock,
         )
         for project in library.snapshot().projects.values():
@@ -198,7 +198,7 @@ def assert_quiescent_for_previous_image(fixture: Path) -> None:
             )
         result = migration_preflight(
             data_root=root,
-            default_context_id="erin-writing",
+            default_context_id="novel-writing",
             apply_migrations=False,
         )
         if not result["ready"]:

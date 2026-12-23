@@ -9,6 +9,7 @@ only adds the organization needed to keep those records usable over time.
 from __future__ import annotations
 
 from gov_webui.durable_io import PublicationUncertainError, write_text_atomic
+from gov_webui.state_layout import discovered_contexts_root, discovered_shared_root
 from gov_webui.writer_lock import WriterLock, writer_transaction
 
 import json
@@ -21,7 +22,45 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+# What a new installation starts with. Existing libraries carry their own
+# workspace and context identities, which always take precedence over these.
+DEFAULT_WORKSPACE_ID = "default"
+DEFAULT_WORKSPACE_NAME = "My writing"
+DEFAULT_CONTEXT_ID = "default"
+
+
+def resolve_context_id(data_root: Path, configured: str | None = None) -> str:
+    """Return the default project's context: configured, else persisted, else neutral.
+
+    A library that cannot be read yields the neutral value here; opening it
+    through LibraryStore reports the actual fault before anything is written.
+    Writing that exists without any library is refused, because starting a new
+    default project beside it would make it look lost.
+    """
+    if configured:
+        return configured
+    source = discovered_shared_root(data_root) / "library.json"
+    if not source.exists():
+        contexts = discovered_contexts_root(data_root)
+        existing = (
+            {path.name for path in contexts.iterdir() if path.is_dir() and path.name[0] != "."}
+            if contexts.is_dir()
+            else set()
+        )
+        if existing and DEFAULT_CONTEXT_ID not in existing:
+            raise LibraryStoreError(
+                f"{contexts} holds writing but there is no library to say which context is the "
+                "default; set GOVERNOR_CONTEXT_ID to the context to open"
+            )
+        return DEFAULT_CONTEXT_ID
+    try:
+        library = json.loads(source.read_text(encoding="utf-8"))
+        persisted = library["projects"][library.get("default_project_id", "default")]["context_id"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return DEFAULT_CONTEXT_ID
+    return persisted if isinstance(persisted, str) and persisted else DEFAULT_CONTEXT_ID
 
 
 class LibraryConcurrentModificationError(RuntimeError):
@@ -43,7 +82,7 @@ class ProjectNotFoundError(LibraryStoreError):
 
 
 class WorkspaceNotFoundError(LibraryStoreError):
-    """A requested household workspace does not exist."""
+    """A requested workspace does not exist."""
 
 
 class ConversationLifecycleNotFoundError(LibraryStoreError):
@@ -60,7 +99,7 @@ class ProjectRecord(BaseModel):
     id: str
     name: str
     context_id: str
-    workspace_id: str = "erin"
+    workspace_id: str
     archived: bool = False
     created_at: str
     updated_at: str
@@ -100,12 +139,34 @@ class LibraryState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal[2] = 2
-    default_workspace_id: str = "erin"
+    default_workspace_id: str
     default_project_id: str = "default"
     workspaces: dict[str, WorkspaceRecord] = Field(default_factory=dict)
     projects: dict[str, ProjectRecord] = Field(default_factory=dict)
     conversations: dict[str, ConversationLifecycle] = Field(default_factory=dict)
     updated_at: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _infer_omitted_workspace(cls, data):
+        """Fill omitted workspace links from the library itself, never from a built-in name."""
+        if not isinstance(data, dict):
+            return data
+        workspaces = data.get("workspaces")
+        default = data.get("default_workspace_id")
+        if default is None and isinstance(workspaces, dict) and len(workspaces) == 1:
+            default = next(iter(workspaces))
+            data = {**data, "default_workspace_id": default}
+        projects = data.get("projects")
+        if default is not None and isinstance(projects, dict):
+            data = {
+                **data,
+                "projects": {
+                    key: {"workspace_id": default, **value} if isinstance(value, dict) else value
+                    for key, value in projects.items()
+                },
+            }
+        return data
 
 
 class LibraryStore:
@@ -144,10 +205,10 @@ class LibraryStore:
     def _fresh(self) -> LibraryState:
         now = _now()
         workspace = WorkspaceRecord(
-            id="erin",
-            name="Erin",
+            id=DEFAULT_WORKSPACE_ID,
+            name=DEFAULT_WORKSPACE_NAME,
             default_project_id="default",
-            backup_subdirectory="erin",
+            backup_subdirectory=DEFAULT_WORKSPACE_ID,
             created_at=now,
             updated_at=now,
         )
@@ -160,6 +221,7 @@ class LibraryStore:
             updated_at=now,
         )
         return LibraryState(
+            default_workspace_id=workspace.id,
             workspaces={workspace.id: workspace},
             projects={default.id: default},
             updated_at=now,
@@ -186,7 +248,7 @@ class LibraryStore:
 
     @writer_transaction
     def _migrate_v1(self, source: str, payload: dict) -> LibraryState:
-        """Enroll the existing household data in Erin without touching content stores."""
+        """Enroll existing data in the default workspace without touching content stores."""
         now = _now()
         default_project_id = payload.get("default_project_id", "default")
         projects = payload.get("projects", {})
@@ -194,18 +256,18 @@ class LibraryStore:
             raise LibraryStoreError("library default project is missing")
         default_project = projects[default_project_id]
         for project in projects.values():
-            project["workspace_id"] = "erin"
+            project["workspace_id"] = DEFAULT_WORKSPACE_ID
         payload.update(
             {
                 "schema_version": 2,
-                "default_workspace_id": "erin",
+                "default_workspace_id": DEFAULT_WORKSPACE_ID,
                 "workspaces": {
-                    "erin": {
-                        "id": "erin",
-                        "name": "Erin",
+                    DEFAULT_WORKSPACE_ID: {
+                        "id": DEFAULT_WORKSPACE_ID,
+                        "name": DEFAULT_WORKSPACE_NAME,
                         "default_project_id": default_project_id,
                         "backup_enabled": False,
-                        "backup_subdirectory": "erin",
+                        "backup_subdirectory": DEFAULT_WORKSPACE_ID,
                         "backup_schedule": "manual",
                         "backup_hour_utc": 7,
                         "backup_retention_count": 14,
@@ -238,7 +300,7 @@ class LibraryStore:
             "migrated_at": now,
             "source_sha256": source_hash,
             "result_sha256": hashlib.sha256(migrated.encode("utf-8")).hexdigest(),
-            "workspace_id": "erin",
+            "workspace_id": DEFAULT_WORKSPACE_ID,
             "projects_preserved": len(state.projects),
             "conversations_preserved": len(state.conversations),
         }

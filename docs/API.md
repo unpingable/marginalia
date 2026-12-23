@@ -35,7 +35,7 @@ follows the existing `stale_context` contract.
 | `/v1/project/snapshots/{id}` | GET | Verify and read one checkpoint |
 | `/v1/projects` | GET / POST | List projects or create an isolated fiction project |
 | `/v1/projects/{id}` | PATCH | Rename, archive, or restore a project |
-| `/v1/workspaces` | GET / POST | List or create no-auth contextual household workspaces |
+| `/v1/workspaces` | GET / POST | List or create no-auth contextual workspaces |
 | `/v1/workspaces/{id}` | PATCH | Rename a workspace or configure its backup policy |
 | `/v1/workspaces/{id}/backups` | GET / POST | List or create verified workspace backups |
 | `/v1/workspaces/{id}/backups/{file}/verify` | POST | Verify archive checksums and application state in an isolated restore |

@@ -27,7 +27,7 @@ def command_fixture(tmp_path):
         manager.data_root
         / ".marginalia"
         / "contexts"
-        / "erin-writing"
+        / "novel-writing"
         / "marginalia"
         / "governed-generations"
         / "gen_fixture"
@@ -89,7 +89,7 @@ def test_backup_captures_exact_command_records_before_pruning(tmp_path, monkeypa
 
     monkeypatch.setattr(manager, "_read_context_file", capture)
     try:
-        backup = Path(manager.create("erin")["path"])
+        backup = Path(manager.create("default")["path"])
     finally:
         if thread.ident is not None:
             thread.join(timeout=3)
@@ -110,7 +110,7 @@ def test_backup_command_capture_needs_no_writable_source_or_new_lock_file(tmp_pa
     manager, commands, content = command_fixture(tmp_path)
     commands.chmod(0o555)
     try:
-        backup = Path(manager.create("erin")["path"])
+        backup = Path(manager.create("default")["path"])
         assert manager.verify(backup)["outer_checksum_verified"]
         assert sorted(path.name for path in commands.iterdir()) == sorted(content)
     finally:
@@ -165,7 +165,7 @@ def test_backup_still_refuses_an_uncoordinated_missing_file(tmp_path, monkeypatc
 
     monkeypatch.setattr(manager, "_read_context_file", delete_before_read)
     with pytest.raises(FileNotFoundError):
-        manager.create("erin")
+        manager.create("default")
     assert not list(manager.backup_root.rglob("*.zip"))
 
 
@@ -184,5 +184,5 @@ def test_command_capture_does_not_hide_uncoordinated_content_mutation(tmp_path, 
 
     monkeypatch.setattr(Path, "read_bytes", mutate)
     with pytest.raises(BackupError, match="changed repeatedly"):
-        manager.create("erin")
+        manager.create("default")
     assert not list(manager.backup_root.rglob("*.zip"))

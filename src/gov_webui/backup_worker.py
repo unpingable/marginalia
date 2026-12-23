@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from gov_webui.backup_store import BackupError, WorkspaceBackupManager
-from gov_webui.library_store import LibraryStore, LibraryStoreError
+from gov_webui.library_store import LibraryStore, LibraryStoreError, resolve_context_id
 from gov_webui.ops import deployment_metadata
 from gov_webui.state_layout import shared_root
 
@@ -54,7 +54,7 @@ def run_once(
 def main() -> int:
     data_root = Path(os.environ.get("MARGINALIA_DATA_ROOT", "/data"))
     backup_root = Path(os.environ.get("MARGINALIA_BACKUP_ROOT", "/backups"))
-    context_id = os.environ.get("GOVERNOR_CONTEXT_ID", "erin-writing")
+    context_id = resolve_context_id(data_root, os.environ.get("GOVERNOR_CONTEXT_ID"))
     interval = max(60, int(os.environ.get("MARGINALIA_BACKUP_POLL_SECONDS", "900")))
     print(
         json.dumps(

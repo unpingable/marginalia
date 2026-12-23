@@ -1,4 +1,4 @@
-"""Regressions for Erin's two October 20 context incidents; synthetic source only."""
+"""Regressions for two context incidents; synthetic source only."""
 
 from writer_fixtures import generation_writer_lock
 

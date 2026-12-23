@@ -90,7 +90,7 @@ async def test_block_restart_pending_isolation_resolve_authority(tmp_path: Path)
     data_root = tmp_path / "marginalia-data"
     daemon_dir = data_root / ".governor"
     socket_path = tmp_path / "governor.sock"
-    context_id = "erin-novel"
+    context_id = "sample-novel"
     context_governor_dir = _install_blocking_anchor(daemon_dir, context_id)
     project_store = CreativeProjectStore(context_governor_dir.parent, context_id)
     project_config = project_store.update(
@@ -164,7 +164,7 @@ async def test_block_restart_pending_isolation_resolve_authority(tmp_path: Path)
         assert after_restart["id"] == pending_id
 
         wrong_result = await wrong_context.resolve_pending(
-            "proceed", reason="must not resolve Erin's context"
+            "proceed", reason="must not resolve the active context"
         )
         assert wrong_result["success"] is False
         assert (await adapter.pending())["id"] == pending_id

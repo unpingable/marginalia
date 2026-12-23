@@ -12,9 +12,7 @@ model-challenger campaign remains deferred; Gutenberg remains sealed by owner ch
 Recording this opens no campaign, changes no module, and enables no temporal
 behaviour for any existing project. It preserves a design exposed by the canon
 authority work so it can be picked up without reconstructing the conversation
-that produced it. Marginalia's campaign convention is a `research/` design
-document plus a `NEXT_WORK.md` backlog entry; no executable stub is required and
-none was added.
+that produced it. No executable stub was added.
 
 Name is provisional. Prefer existing Marginalia terminology at activation if a
 better fit exists — the codebase already says *canon*, *anchor*, *world fact*,
@@ -45,9 +43,9 @@ Three consequences that are currently indistinguishable from defects:
 
 - A fact revealed in chapter 30 may have been true in-world since 1987. Neither
   a contradiction nor necessarily a supersession.
-- `robot X is human-form during WAR` beside `robot X is non-human-form after
+- `golem X may enter the city during WAR` beside `golem X may not enter the city after
   BAN` is a temporal transition, not a conflict.
-- `FACT_X is canon` beside `Nouran does not know FACT_X yet` is neither missing
+- `FACT_X is canon` beside `Tobiah does not know FACT_X yet` is neither missing
   canon nor inconsistent characterisation.
 
 Marginalia already enforces the coarse version of this: registration order
@@ -61,8 +59,8 @@ That prevents a bad repair from promoting. It does not let the product
 ## 2. Feature shape
 
 Temporalization must be **optional and progressively structured**. Fiction
-routinely has only partial chronology — `before WAR_END`, `after JINWOO_DEATH`,
-`during COLLEGE`, `between EVENT_A and EVENT_B` — so do not design around a
+routinely has only partial chronology — `before WAR_END`, `after KING_DEATH`,
+`during APPRENTICESHIP`, `between EVENT_A and EVENT_B` — so do not design around a
 mandatory total order or calendar timestamps.
 
 A conceptual ladder, naming TBD:
@@ -82,7 +80,7 @@ Do not attach one mutable "time" field to a character or world object. Qualify
 individual claims, so identity persists while properties vary:
 
 ```
-subject: Halo
+subject: Wren
 predicate: rank
 value: Sergeant
 world_validity:
@@ -102,9 +100,9 @@ eventually represent, *when explicitly useful*:
 
 ```
 FACT_X is true in canon
-  Margie knows FACT_X    after EVENT_A
-  Keisha suspects FACT_X after EVENT_B
-  Nouran does not know FACT_X at the current story position
+  Odile knows FACT_X    after EVENT_A
+  Petra suspects FACT_X after EVENT_B
+  Tobiah does not know FACT_X at the current story position
 ```
 
 Investigate the **minimum** representation that separates world truth, character
@@ -135,15 +133,14 @@ this function meets the open-ontology work.
 
 ## 4. Crosswalk: open ontology
 
-Chapter 3 states `Robots cannot perceive ghosts.` Chapter 30 reveals that a
-supposed robot was an uploaded human. The correct reading is usually:
+Chapter 3 states `Golems cannot hear music.` Chapter 30 reveals that a
+supposed golem was an enchanted person. The correct reading is usually:
 
 - the generic rule stands;
 - the *entity's classification* was incomplete or wrong;
 - later revelation changed knowledge about an earlier state.
 
-A later classification change must not be read as retroactive contradiction. See
-`NEXT_WORK.md` backlog item 6 and the skunkworks deferred item §8 it names.
+A later classification change must not be read as retroactive contradiction.
 
 ---
 

@@ -33,13 +33,13 @@ def promotion_case(tmp_path: Path):
     review_store = fresh_review_store()
     capture = review_store.add(
         kind="world_rule",
-        subject="Halo",
-        statement="Halo cannot serve again.",
+        subject="Wren",
+        statement="Wren cannot sail again.",
     )
     request = SimpleNamespace(
         capture_type="world_rule",
-        name="Halo",
-        description="Halo cannot serve again.",
+        name="Wren",
+        description="Wren cannot sail again.",
         project_id="project-one",
         closes_category="military service",
     )
@@ -85,7 +85,7 @@ def _assert_promotion_reconciled(promotion_case) -> None:
     )
     anchor = registry.get(promotion_case.intended_anchor_id)
     assert anchor is not None
-    assert anchor.description == "Halo: Halo cannot serve again."
+    assert anchor.description == "Wren: Wren cannot sail again."
     assert len(registry.all()) == 1
     assert (
         not promotion_case.journal_path.exists()
@@ -377,8 +377,8 @@ def _crash_accept_after_intent(context_root: Path) -> None:
     registry = create_registry(context_root / ".governor", writer_lock=writer_lock)
     request = SimpleNamespace(
         capture_type="world_rule",
-        name="Halo",
-        description="Halo cannot serve again.",
+        name="Wren",
+        description="Wren cannot sail again.",
         project_id="project-one",
         closes_category="military service",
     )
@@ -482,7 +482,7 @@ def test_multiprocess_accept_recovery_blocks_dismissal_and_edit(promotion_case, 
     capture = promotion_case.fresh_review_store().get("cap-1")
     assert capture.status == "accepted"
     assert capture.promoted_to == "rule-1"
-    assert capture.statement == "Halo cannot serve again."
+    assert capture.statement == "Wren cannot sail again."
     registry = create_registry(
         promotion_case.context_root / ".governor",
         writer_lock=promotion_case.writer_lock,

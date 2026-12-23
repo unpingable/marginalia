@@ -4,38 +4,31 @@ Date recorded: 2026-09-06
 
 Status: **CAPTURED AS CAMPAIGN / IMPLEMENT WHEN APPROPRIATELY SCHEDULED**
 
-This is not deferred research. It is a product campaign waiting for a slot. The
-constellation crosswalk of the same pattern *is* deferred and is recorded
-separately in
-`skunkworks/research/DEFERRED-OPERATOR-ORIGINATED-REPAIR-EVIDENCE-2026-09-06.md`.
-Keep the two dispositions distinct: scheduling this campaign opens nothing in
-the constellation, and the crosswalk opens nothing here.
+This is not deferred research. It is a product campaign waiting for a slot.
 
 Name is provisional. `SUBMIT-TO-AGENT` describes the button, not the mechanism;
 prefer a name from existing Marginalia vocabulary at scheduling if one fits.
 
 ---
 
-## 1. Motivating incident
+## 1. Motivating gap
 
-During a live debugging session an agent tailed container logs to catch problems
-while the author kept writing. That worked for the mechanical half: two 502s
-were caught with their exact timings, and the timings turned out to *be* the
-diagnosis — both requests died precisely on a configured bound.
+Watching container logs while an author writes catches the mechanical half of a
+problem. A timeout arrives with its exact timing, and the timing is often the
+diagnosis.
 
-It did not work for the semantic half. Every semantic defect in that same
-session reached the agent because a human relayed it in prose:
+It does not catch the semantic half. These reach a maintainer only when a person
+describes them:
 
-- canon rules being applied to the wrong entities;
-- an agent's own operating constraint being projected onto the author;
-- a derived reading reported to the author as a defect in her own material.
+- canon rules applied to the wrong entities;
+- an agent's own operating constraint projected onto the author;
+- a derived reading reported to the author as a defect in the story.
 
-None of those produced a log line. Each was a mechanically successful request.
+None of those produces a log line. Each is a mechanically successful request.
 
-Two structural weaknesses showed up plainly. The log tail died silently when the
-container was recreated, so the watch outlived its usefulness without saying so.
-And even while healthy it could only answer *what did the system do* — never
-*which of these outputs did the author consider wrong*.
+A log tail also dies silently when its container is recreated, and even while
+healthy it can only answer *what did the system do* — never *which of these
+outputs did the author consider wrong*.
 
 ## 2. What the operator knows that telemetry does not
 
@@ -192,7 +185,7 @@ Disposition: system defect
 ```
 Report #184
 Status: needs clarification
-Did you intend "robots" to include uploaded-human constructs?
+Did you intend "golems" to include enchanted people?
 ```
 
 Low-level traces stay available for debugging and admin use, behind that
@@ -209,7 +202,7 @@ Distinct evidence path from execution logs.
 
 Do not overload ordinary logging with semantic testimony, and do not require the
 repair agent to tail everything and infer which behaviour upset the author. The
-motivating incident is exactly the failure of that inference.
+gap in §1 is exactly the failure of that inference.
 
 ## 10. Security and authority boundary
 
@@ -232,18 +225,16 @@ reuse that machinery rather than restating it.
 
 ### 10.1 Trust profile — an explicit deployment assumption
 
-The constellation item's security clause
-(`DEFERRED-OPERATOR-ORIGINATED-REPAIR-EVIDENCE-2026-09-06.md` §4) covers
-non-escalatory handoff, disclosure control, and incident-scope confinement. Most
-of it does not bind this deployment, and saying why is the point — the risk is
-not that Marginalia is under-defended, it is that a permissive choice made for
+A repair channel in general needs non-escalatory handoff, disclosure control and
+incident-scope confinement. Most of that does not bind a single-author
+installation, and saying why is the point — the risk is not that Marginalia is under-defended, it is that a permissive choice made for
 one trusted author silently becomes the architecture for everyone.
 
 > **Initial deployment assumes trusted operator/QA submitters; any broader
 > multi-user exposure must explicitly revisit incident visibility, disclosure,
 > agent privilege, and submitter authority.**
 
-The current author is a trusted operator and design partner, not a tenant. In
+The author of a self-hosted installation is a trusted operator, not a tenant. In
 that profile the threat model is *"the repair agent must not mutate canon
 outside the existing authority gates"* — which the shipped canon boundary
 already enforces — and not *"a hostile submitter attempts privilege
@@ -252,19 +243,19 @@ author-resolution reply path are all reasonable here.
 
 This does **not** generalise. A public or multi-tenant deployment needs the
 narrower envelope, stronger project isolation, and possibly no privileged
-diagnostic backend at all. High-consequence systems need that clause in full, where
+diagnostic backend at all. High-consequence systems need those controls in full, where
 the repair channel is itself part of the security boundary.
 
 One cheap habit worth keeping regardless, because it costs nothing now and is
 irritating to retrofit: **the system builds the envelope from the occurrence the
 UI is displaying**, rather than accepting hand-crafted identifiers. The author
 submits *this response*, not `session_id=<arbitrary>`. That keeps §4.5
-satisfied by construction without any of that clause's other machinery.
+satisfied by construction without any other machinery.
 
 ### 10.2 Why these reports are worth more than feedback
 
 The submitter here is performing in-situ adversarial QA *with author authority*,
-which is a different thing from an end-user complaint. Her reports can
+which is a different thing from an end-user complaint. Such reports can
 legitimately become regression evidence, authority resolutions under the sticky-
 resolution mechanism, and product design input — three uses that ordinary
 end-user feedback should **not** automatically acquire.

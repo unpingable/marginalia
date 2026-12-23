@@ -75,7 +75,7 @@ export MARGINALIA_DOCKET_SOURCE_DIR=/path/to/docket
 ./start.sh
 ```
 
-Copy `.env.example` to the ignored `.env` and configure the NAS-backed ag-ng
+Copy `.env.example` to the ignored `.env` and configure the ag-ng
 inputs described in [Provider configuration](docs/MODEL_PROVIDERS.md) before
 starting a real deployment. `./start-codex.sh` additionally performs Codex
 device login inside ag-providerd's isolated auth volume. A separately qualified
@@ -99,8 +99,7 @@ provide ag-ng authorization plus Docket custody.
 ## What the writing room keeps track of
 
 Each project has its own conversations, direction, canon, artifacts, and
-manuscript organization. Lightweight workspaces group projects for household
-use; they are organizational partitions, not user accounts or security
+manuscript organization. Lightweight workspaces group projects; they are organizational partitions, not user accounts or security
 boundaries.
 
 Conversation forks retain their parent and fork point. Saved artifacts retain
@@ -153,7 +152,7 @@ concurrency, timeout, and context-budget contracts.
 Deployment activation, separate key recovery, and rollback checks are in
 [Gate 3 durable generation operations](docs/gate3/DURABLE-GENERATION-OPERATIONS.md).
 The writer-facing switch, recovery states, and usage/cost labels are introduced
-in [Durable generation: writer onboarding](docs/gate3/ERIN-DURABLE-GENERATION.md).
+in [Durable generation: writer onboarding](docs/gate3/WRITER-ONBOARDING.md).
 
 ## Your data, backups, and exports
 
@@ -186,8 +185,7 @@ Further technical references:
 - [Provider configuration](docs/MODEL_PROVIDERS.md)
 - [Reliability](docs/RELIABILITY.md)
 - [Operations and recovery](docs/OPERATIONS.md)
-- [Durable-generation writer onboarding](docs/gate3/ERIN-DURABLE-GENERATION.md)
-- [Qualified baseline and next work](docs/NEXT_WORK.md)
+- [Durable-generation writer onboarding](docs/gate3/WRITER-ONBOARDING.md)
 - [Provenance](PROVENANCE.md)
 
 ## License

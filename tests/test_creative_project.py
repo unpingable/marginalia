@@ -22,9 +22,9 @@ from gov_webui.creative_project import (
 
 
 def test_project_configuration_survives_store_restart(tmp_path: Path) -> None:
-    context_root = tmp_path / "contexts" / "erin-novel"
+    context_root = tmp_path / "contexts" / "sample-novel"
     first = CreativeProjectStore(
-        context_root, "erin-novel", writer_lock=generation_writer_lock(context_root, create=True)
+        context_root, "sample-novel", writer_lock=generation_writer_lock(context_root, create=True)
     )
     saved = first.update(
         project_brief="A winter-set epistolary ghost story.",
@@ -34,7 +34,7 @@ def test_project_configuration_survives_store_restart(tmp_path: Path) -> None:
     )
 
     restarted = CreativeProjectStore(
-        context_root, "erin-novel", writer_lock=generation_writer_lock(context_root, create=True)
+        context_root, "sample-novel", writer_lock=generation_writer_lock(context_root, create=True)
     ).get()
 
     assert restarted == saved

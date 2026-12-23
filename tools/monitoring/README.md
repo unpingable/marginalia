@@ -35,10 +35,8 @@ open failure's history without transferring its disposition. An oversized file
 raises a monitoring fault instead of silently changing the result. The source
 log remains under its existing custody and retention policy.
 
-On the household host, the verified source is the existing NFS mount at
-`/mnt/nfs1/marginalia/marginalia-synthetics.jsonl`. The consumer is
-the host's node-exporter service, followed by the existing Constellation observation
-stack. Do not substitute another mount if this one is unavailable.
+The source is `marginalia-synthetics.jsonl` in the deployment's backup destination.
+The consumer is the host's node-exporter service and whatever scrapes it. Do not substitute another mount if this one is unavailable.
 
 Install the two unit files in the operator's systemd user configuration and
 create `~/.config/marginalia/synthetic-status.env` containing the exact release
@@ -46,7 +44,7 @@ checkout and the synthetic worker's current non-secret configuration:
 
 ```text
 MARGINALIA_MONITOR_SOURCE=/path/to/exact/release-checkout
-MARGINALIA_SYNTHETIC_RECORD_PATH=/mnt/nfs1/marginalia/marginalia-synthetics.jsonl
+MARGINALIA_SYNTHETIC_RECORD_PATH=/srv/marginalia/backups/marginalia-synthetics.jsonl
 MARGINALIA_SYNTHETIC_MODELS=openrouter-glm-5.3@3600,openrouter-glm-5.3-flash@3600
 MARGINALIA_SYNTHETIC_TIMEOUT_SECONDS=1020
 ```

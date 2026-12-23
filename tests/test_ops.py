@@ -31,7 +31,7 @@ def _write_v1_library(path: Path) -> None:
                     "default": {
                         "id": "default",
                         "name": "Existing novel",
-                        "context_id": "erin-writing",
+                        "context_id": "novel-writing",
                         "archived": False,
                         "created_at": "2026-01-01T00:00:00+00:00",
                         "updated_at": "2026-01-01T00:00:00+00:00",
@@ -53,12 +53,12 @@ def test_preflight_requires_explicit_supported_migration(tmp_path):
 
     blocked = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=False,
     )
     applied = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=True,
         writer_lock=WriterLock(tmp_path, create=True),
     )
@@ -79,7 +79,7 @@ def test_preflight_rejects_a_future_schema_without_rewriting_it(tmp_path):
 
     result = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=True,
         writer_lock=WriterLock(tmp_path, create=True),
     )
@@ -94,11 +94,11 @@ def test_daily_worker_runs_once_per_utc_day_and_manual_policy_never_runs(tmp_pat
     backup_root = tmp_path / "backups"
     library = LibraryStore(
         shared_root(data_root) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(shared_root(data_root) / "library.json", create=True),
     )
     library.update_workspace(
-        "erin",
+        "default",
         backup_enabled=True,
         backup_schedule="daily",
         backup_hour_utc=4,
@@ -108,20 +108,20 @@ def test_daily_worker_runs_once_per_utc_day_and_manual_policy_never_runs(tmp_pat
     first = run_once(
         data_root=data_root,
         backup_root=backup_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         now=now,
     )
     duplicate = run_once(
         data_root=data_root,
         backup_root=backup_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         now=now,
     )
-    library.update_workspace("erin", backup_schedule="manual")
+    library.update_workspace("default", backup_schedule="manual")
     manual = run_once(
         data_root=data_root,
         backup_root=backup_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         now=datetime(2026, 8, 21, 5, tzinfo=timezone.utc),
     )
 
@@ -134,10 +134,10 @@ def test_daily_worker_runs_once_per_utc_day_and_manual_policy_never_runs(tmp_pat
 def test_preflight_checks_artifact_content_hashes(tmp_path):
     LibraryStore(
         shared_root(tmp_path) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(shared_root(tmp_path) / "library.json", create=True),
     )
-    context = contexts_root(tmp_path) / "erin-writing"
+    context = contexts_root(tmp_path) / "novel-writing"
     artifacts = ArtifactStore(
         context / ".governor",
         writer_lock=generation_writer_lock(context / ".governor", create=True),
@@ -150,7 +150,7 @@ def test_preflight_checks_artifact_content_hashes(tmp_path):
     )
     healthy = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
     )
 
     content_path = (
@@ -159,7 +159,7 @@ def test_preflight_checks_artifact_content_hashes(tmp_path):
     content_path.write_text("tampered")
     damaged = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
     )
 
     assert healthy["ready"] is True
@@ -183,9 +183,9 @@ def _unknown_custody(data_root: Path):
     from gov_webui.generation_store import GenerationStore
 
     store = GenerationStore(
-        contexts_root(data_root) / "erin-writing" / "marginalia" / "generation.sqlite",
+        contexts_root(data_root) / "novel-writing" / "marginalia" / "generation.sqlite",
         writer_lock=generation_writer_lock(
-            contexts_root(data_root) / "erin-writing" / "marginalia" / "generation.sqlite"
+            contexts_root(data_root) / "novel-writing" / "marginalia" / "generation.sqlite"
         ),
     )
     request = store.create_request(
@@ -394,10 +394,10 @@ def _complete_preflight_project(root: Path):
     lock = WriterLock(root, create=True)
     library = LibraryStore(
         shared_root(root) / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=lock,
     )
-    context = contexts_root(root) / "erin-writing"
+    context = contexts_root(root) / "novel-writing"
     generation_path = context / "marginalia" / "generation.sqlite"
     attempt_path = context / "marginalia" / "executor-attempts.sqlite"
     GenerationStore(generation_path, writer_lock=lock)
@@ -443,14 +443,14 @@ def test_apply_preflight_migrates_supported_attempt_schema(tmp_path: Path) -> No
             )
     before = _tree_bytes(tmp_path)
 
-    blocked = migration_preflight(data_root=tmp_path, default_context_id="erin-writing")
+    blocked = migration_preflight(data_root=tmp_path, default_context_id="novel-writing")
 
     assert blocked["ready"] is False
     assert _tree_bytes(tmp_path) == before
 
     applied = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=True,
         writer_lock=WriterLock(tmp_path, create=False),
     )
@@ -488,7 +488,7 @@ def test_apply_preflight_refuses_unsupported_attempt_sources_without_mutation(
 
     result = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=True,
         writer_lock=WriterLock(tmp_path, create=False),
     )
@@ -522,7 +522,7 @@ def test_apply_preflight_migrates_a_supported_legacy_generation_store(tmp_path: 
 
     applied = migration_preflight(
         data_root=tmp_path,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         apply_migrations=True,
         writer_lock=WriterLock(tmp_path, create=False),
     )
@@ -537,7 +537,7 @@ def test_apply_preflight_migrates_a_supported_legacy_generation_store(tmp_path: 
             == 1
         )
     before = _tree_bytes(tmp_path)
-    inspected = migration_preflight(data_root=tmp_path, default_context_id="erin-writing")
+    inspected = migration_preflight(data_root=tmp_path, default_context_id="novel-writing")
     assert inspected["ready"] is True, inspected["errors"]
     assert _tree_bytes(tmp_path) == before
 
@@ -574,7 +574,7 @@ def test_preflight_healthy_complete_project_is_read_only(tmp_path: Path) -> None
     PromptDraftStore(context, project.context_id, writer_lock=lock).create(project.id)
     before = _tree_bytes(tmp_path)
 
-    result = migration_preflight(data_root=tmp_path, default_context_id="erin-writing")
+    result = migration_preflight(data_root=tmp_path, default_context_id="novel-writing")
 
     assert result["ready"] is True, result["errors"]
     assert _tree_bytes(tmp_path) == before
@@ -609,7 +609,7 @@ def test_preflight_malformed_active_records_fail_without_changing_bytes(
     paths[kind].write_bytes(b"{not valid durable state")
     before = _tree_bytes(tmp_path)
 
-    result = migration_preflight(data_root=tmp_path, default_context_id="erin-writing")
+    result = migration_preflight(data_root=tmp_path, default_context_id="novel-writing")
 
     assert result["ready"] is False
     assert any(kind in error or "canon" in error or "prompt" in error for error in result["errors"])
@@ -630,7 +630,7 @@ def test_preflight_future_sqlite_in_wal_is_not_migrated(kind: str, tmp_path: Pat
 
         result = migration_preflight(
             data_root=tmp_path,
-            default_context_id="erin-writing",
+            default_context_id="novel-writing",
             apply_migrations=True,
             writer_lock=WriterLock(tmp_path, create=False),
         )
@@ -675,7 +675,7 @@ def test_preflight_checks_active_record_cross_invariants(tmp_path: Path) -> None
         PromptDraftState(context_id="another-context").model_dump_json(), encoding="utf-8"
     )
 
-    result = migration_preflight(data_root=tmp_path, default_context_id="erin-writing")
+    result = migration_preflight(data_root=tmp_path, default_context_id="novel-writing")
 
     assert result["ready"] is False
     assert any("promotion" in error and "project" in error for error in result["errors"])

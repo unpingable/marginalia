@@ -24,18 +24,18 @@ state are visible only to providerd.
 
 ## Deployment custody
 
-Set these ignored `.env` values to owner-only NAS directories:
+Set these ignored `.env` values to owner-only directories:
 
 ```text
-MARGINALIA_AG_NG_CONFIG_HOST_PATH=/mnt/nfs1/marginalia/ag-ng/production/config
-MARGINALIA_GENERATION_SECRETS_HOST_PATH=/mnt/nfs1/marginalia/ag-ng/production/secrets
+MARGINALIA_AG_NG_CONFIG_HOST_PATH=/srv/marginalia/ag-ng/config
+MARGINALIA_GENERATION_SECRETS_HOST_PATH=/srv/marginalia/ag-ng/secrets
 ```
 
 Use `marginalia-generation-secrets` once, then
 `marginalia-ag-provider-config`, as documented in `MODEL_PROVIDERS.md`. The
 Compose mounts are read-only inputs. Entrypoints refuse symlinks, missing files,
 and group/world-readable modes, then copy permitted files to process-private,
-root-owned `0600` paths. Ordinary NAS UID ownership is therefore supported
+root-owned `0600` paths. Ordinary host UID ownership is therefore supported
 without weakening host security.
 
 Do not regenerate keys during an update. Record key IDs and keep separately

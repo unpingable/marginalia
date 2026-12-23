@@ -6,10 +6,12 @@ credential-isolated `ag-providerd` performs the HTTP or command dispatch.
 
 ## Files and ownership
 
-Keep deployment inputs outside Git. On this installation use the NAS:
+Keep deployment inputs outside Git, in an owner-only directory that is backed up
+separately from the writing data. The examples use /srv/marginalia/ag-ng; any
+local or mounted directory works:
 
 ```text
-/mnt/nfs1/marginalia/ag-ng/production/
+/srv/marginalia/ag-ng/
 ├── config/
 │   ├── providers.json
 │   ├── providerd.toml
@@ -24,7 +26,7 @@ Keep deployment inputs outside Git. On this installation use the NAS:
         └── <provider API credential files>
 ```
 
-Directories must be `0700`; files must be `0600`. NAS ownership need not be
+Directories must be `0700`; files must be `0600`. Host ownership need not be
 root: each container entrypoint validates the mode and copies only its allowed
 inputs to root-owned private paths. The web receives the catalog and evidence
 keyring; the worker receives issuer/evidence/providerctl keys; only providerd
@@ -176,12 +178,12 @@ Create the catalog first, then use the exact candidate image:
 
 ```bash
 docker run --rm \
-  -v /mnt/nfs1/marginalia/ag-ng/production:/custody \
+  -v /srv/marginalia/ag-ng:/custody \
   --entrypoint marginalia-generation-secrets IMAGE \
   /custody/secrets
 
 docker run --rm \
-  -v /mnt/nfs1/marginalia/ag-ng/production:/custody \
+  -v /srv/marginalia/ag-ng:/custody \
   --entrypoint marginalia-ag-provider-config IMAGE \
   /custody/config/providers.json \
   /custody/secrets/provider-identities.json \
@@ -201,7 +203,7 @@ Run both parsers before activation:
 
 ```bash
 docker run --rm \
-  -v /mnt/nfs1/marginalia/ag-ng/production/config:/run/input:ro \
+  -v /srv/marginalia/ag-ng/config:/run/input:ro \
   --entrypoint /bin/bash IMAGE -lc \
   'install -D -o root -g root -m 0600 /run/input/providerd.toml /tmp/providerd.toml && ag-providerd --check-config --config /tmp/providerd.toml'
 ```
@@ -232,7 +234,7 @@ These labels are observational. They do not change admission or retry policy.
 
 ## Project dispatch switch
 
-Erin can find the switch in two places: the persistent header button labeled
+The switch appears in two places: the persistent header button labeled
 **Generation enabled** or **Generation paused**, and the first control under
 **Project direction → Generation**. Off means generation is paused: the composer
 prevents submission and presents an

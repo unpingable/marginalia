@@ -18,7 +18,7 @@ Keep four kinds of evidence separate:
    failures, and user habits to discover sequences the deterministic suite did
    not anticipate.
 4. **Human product validation** evaluates voice, taste, annoyance, trust, and
-   whether the product is worth using. Erin and other writers remain the
+   whether the product is worth using. Writers remain the
    authority for this layer.
 
 A model acting as the user must not grade its own run. Semantic grading, when

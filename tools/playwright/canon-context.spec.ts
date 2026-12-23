@@ -27,10 +27,10 @@ async function fixture(page: Page) {
         expect(body.expected_version).toBe(document.version);
         document = {...document,...body,version:document.version+1};
       }
-      result = {document,anchors:[{id:'world-1',description:'Halo is Sergeant until the promotion.',source_sha256:anchorToken}],stale_claims:[],diagnostics:document.claims.length?[{classification:'temporal_transition',claims:[document.claims[0].id]}]:[]};
+      result = {document,anchors:[{id:'world-1',description:'Wren is Sergeant until the promotion.',source_sha256:anchorToken}],stale_claims:[],diagnostics:document.claims.length?[{classification:'temporal_transition',claims:[document.claims[0].id]}]:[]};
     }
     else if (p.includes('characters')) result = {characters:[]};
-    else if (p.includes('world-rules')) result = {rules:[{id:'world-1',rule:'Halo is Sergeant until the promotion.'}]};
+    else if (p.includes('world-rules')) result = {rules:[{id:'world-1',rule:'Wren is Sergeant until the promotion.'}]};
     else if (p.includes('forbidden')) result = {forbidden:[]};
     else if (p === '/v1/project') result = {version:1};
     else if (p.includes('artifacts')) result = {artifacts:[]};
@@ -60,7 +60,7 @@ test('author can save independent orders and claim context, then clear without a
   await page.locator('#canon-order-first').selectOption({label:'After promotion'});
   await page.locator('#canon-order-second').selectOption({label:'Before promotion'});
   await page.locator('#canon-order-form button').click();
-  await page.locator('#canon-claim-subject').fill('Halo');
+  await page.locator('#canon-claim-subject').fill('Wren');
   await page.locator('#canon-claim-predicate').fill('rank');
   await page.locator('#canon-claim-value').fill('Sergeant');
   await page.locator('#canon-claim-until').selectOption({label:'After promotion'});
@@ -68,7 +68,7 @@ test('author can save independent orders and claim context, then clear without a
   expect(f.writes).toHaveLength(0);
   await page.locator('#save-canon-context').click();
   await expect(page.locator('#canon-diagnostics')).toContainText('temporal transition');
-  expect(f.writes[0].claims[0]).toMatchObject({anchor_id:'world-1',subject:'Halo',predicate:'rank',value:'Sergeant',source_sha256:'a'.repeat(64)});
+  expect(f.writes[0].claims[0]).toMatchObject({anchor_id:'world-1',subject:'Wren',predicate:'rank',value:'Sergeant',source_sha256:'a'.repeat(64)});
   expect(f.writes[0].world_before[0]).toEqual([...f.writes[0].narrative_before[0]].reverse());
   await page.screenshot({path:test.info().outputPath('canon-context.png')});
   await page.locator('#clear-canon-context').click();
@@ -93,7 +93,7 @@ test('a stale save retains draft edits and does not silently retry',async ({page
 
 test('new metadata saves the displayed source token and refuses a changed source',async ({page}) => {
   const f = await fixture(page);
-  await page.locator('#canon-claim-subject').fill('Halo');
+  await page.locator('#canon-claim-subject').fill('Wren');
   await page.locator('#canon-claim-predicate').fill('rank');
   await page.locator('#canon-claim-value').fill('Sergeant');
   await page.locator('#canon-add-claim').click();

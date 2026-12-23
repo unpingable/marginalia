@@ -113,7 +113,7 @@ def review_case(tmp_path: Path):
         return CanonReviewStore(path, project_id="novel", writer_lock=writer_lock)
 
     store = fresh_store()
-    candidate = store.add(kind="character", subject="Halo", statement="Halo is a pilot.")
+    candidate = store.add(kind="character", subject="Wren", statement="Wren is a pilot.")
     return SimpleNamespace(path=path, store=store, fresh_store=fresh_store, candidate=candidate)
 
 
@@ -141,11 +141,11 @@ def test_failed_review_save_reconciles_cached_and_fresh_state(
         if operation == "add":
             return store.add(kind="world_rule", statement="Magic leaves ash.")
         if operation == "update":
-            return store.update(review_case.candidate.id, statement="Halo is a medic.")
+            return store.update(review_case.candidate.id, statement="Wren is a medic.")
         return store.resolve(
             review_case.candidate.id,
             status="accepted",
-            promoted_to="char-halo",
+            promoted_to="char-wren",
         )
 
     with monkeypatch.context() as patch:
@@ -164,10 +164,10 @@ def test_failed_review_save_reconciles_cached_and_fresh_state(
         if operation == "add":
             assert len(original) == len(baseline) + 1
         elif operation == "update":
-            assert original[0]["statement"] == "Halo is a medic."
+            assert original[0]["statement"] == "Wren is a medic."
         else:
             assert original[0]["status"] == "accepted"
-            assert original[0]["promoted_to"] == "char-halo"
+            assert original[0]["promoted_to"] == "char-wren"
         return
 
     assert original == baseline
@@ -179,6 +179,6 @@ def test_failed_review_save_reconciles_cached_and_fresh_state(
     if operation == "add":
         assert "Magic leaves ash." not in {item["statement"] for item in persisted}
     elif operation == "update":
-        assert persisted_candidate["statement"] == "Halo is a pilot."
+        assert persisted_candidate["statement"] == "Wren is a pilot."
     else:
         assert persisted_candidate["status"] == "pending"

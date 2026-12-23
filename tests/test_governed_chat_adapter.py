@@ -41,7 +41,7 @@ async def test_rejects_missing_authoritative_receipt(tmp_path: Path):
         "receipt": None,
     }
     adapter = GovernedChatAdapter(
-        client, context_id="erin", expected_governor_dir=tmp_path / ".governor"
+        client, context_id="writer", expected_governor_dir=tmp_path / ".governor"
     )
 
     with pytest.raises(GovernedChatContractError, match="without an authoritative"):
@@ -60,10 +60,10 @@ async def test_rejects_receipt_not_confirmed_by_ag_store(tmp_path: Path):
     }
     client.receipt_detail.return_value = {
         "receipt": {**receipt, "receipt_id": "different"},
-        "evidence": {"context_id": "erin"},
+        "evidence": {"context_id": "writer"},
     }
     adapter = GovernedChatAdapter(
-        client, context_id="erin", expected_governor_dir=tmp_path / ".governor"
+        client, context_id="writer", expected_governor_dir=tmp_path / ".governor"
     )
 
     with pytest.raises(GovernedChatContractError, match="did not confirm"):
@@ -79,7 +79,7 @@ async def test_provider_is_discovered_from_daemon(tmp_path: Path):
         "model": "daemon-model",
     }
     adapter = GovernedChatAdapter(
-        client, context_id="erin", expected_governor_dir=tmp_path / ".governor"
+        client, context_id="writer", expected_governor_dir=tmp_path / ".governor"
     )
 
     assert await adapter.provider() == client.chat_backend.return_value
@@ -95,7 +95,7 @@ async def test_codex_models_delegate_to_authenticated_cli_default(tmp_path: Path
         {"id": "o4-mini", "owned_by": "codex"},
     ]
     adapter = GovernedChatAdapter(
-        client, context_id="erin", expected_governor_dir=tmp_path / ".governor"
+        client, context_id="writer", expected_governor_dir=tmp_path / ".governor"
     )
 
     assert await adapter.models() == [
@@ -109,12 +109,12 @@ async def test_every_pending_call_supplies_context(tmp_path: Path):
     client = _client(tmp_path)
     adapter = GovernedChatAdapter(
         client,
-        context_id="erin-novel",
+        context_id="sample-novel",
         expected_governor_dir=tmp_path / ".governor",
     )
 
     assert await adapter.pending() is None
-    client.commit_pending.assert_awaited_once_with("erin-novel")
+    client.commit_pending.assert_awaited_once_with("sample-novel")
 
 
 @pytest.mark.asyncio
@@ -131,10 +131,10 @@ async def test_stream_shape_withholds_content_until_transactional_result(tmp_pat
     client.chat_send.return_value = result
     client.receipt_detail.return_value = {
         "receipt": receipt,
-        "evidence": {"context_id": "erin"},
+        "evidence": {"context_id": "writer"},
     }
     adapter = GovernedChatAdapter(
-        client, context_id="erin", expected_governor_dir=tmp_path / ".governor"
+        client, context_id="writer", expected_governor_dir=tmp_path / ".governor"
     )
 
     chunks = [

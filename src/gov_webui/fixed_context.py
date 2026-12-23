@@ -20,7 +20,7 @@ def accepted_canon_message(governor_dir: Path | str) -> dict[str, str] | None:
 
     Entries are grouped by what they assert, because the three anchor types mean
     genuinely different things and a flat list leaves their polarity ambiguous.
-    "Robots cannot see ghosts" is a fact the world obeys; "Time travel" is a
+    "Golems cannot hear music" is a fact the world obeys; "Time travel" is a
     thing not to write. Both are prohibitions in the registry, and under one
     heading a model has to guess which reading applies to which.
     """

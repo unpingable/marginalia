@@ -77,7 +77,7 @@ qualified successor and must be recorded independently of these contract pins.
 
 ## Container development
 
-Copy `.env.example` to the ignored `.env`, create the NAS-backed provider
+Copy `.env.example` to the ignored `.env`, create the provider
 catalog/secrets/config described in [MODEL_PROVIDERS.md](MODEL_PROVIDERS.md),
 then run:
 
@@ -132,7 +132,7 @@ archive with `sha256sum -c SHA256SUMS` before loading it with
 `npm run test:browser` exercises controlled response delays and UI state races
 in headless Chromium and Firefox. Both engines run the same assertions,
 including the ordinary HTTP origin and browser-crypto fallbacks. To run only
-Erin's usual browser locally, use `npm run test:browser -- --project=firefox`.
+Firefox locally, use `npm run test:browser -- --project=firefox`.
 After installing the locked Python dependencies above,
 `npm run test:browser:service` starts the real HTTP application on loopback port
 18767 with fresh synthetic storage. It checks offline saving, a committed write

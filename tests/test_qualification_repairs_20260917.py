@@ -65,7 +65,7 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(adapter, "MARGINALIA_DATA_ROOT", str(tmp_path / "data"))
     monkeypatch.setattr(adapter, "MARGINALIA_CONTEXTS_DIR", str(contexts))
     monkeypatch.setattr(adapter, "GOVERNOR_CONTEXTS_DIR", str(contexts))
-    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "erin-writing")
+    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "novel-writing")
     monkeypatch.setattr(adapter, "GOVERNOR_MODE", "fiction")
     monkeypatch.setattr(adapter, "GOVERNOR_AUTH_TOKEN", "")
     adapter._context_manager = GovernorContextManager(

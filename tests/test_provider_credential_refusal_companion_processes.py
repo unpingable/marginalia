@@ -4,8 +4,8 @@
 A catalog model whose providerd credential was never provisioned must be
 refused with the definitive ``unavailable`` wire code — no reservation is
 written, nothing is sent, and endpoint readiness reports the endpoint
-``credential_unavailable``. This is the regression witness for the
-2026-09-15 incident where the same defect wedged custody as ``unknown``.
+``credential_unavailable``. This is the regression witness for an
+incident where the same defect wedged custody as ``unknown``.
 """
 
 from __future__ import annotations

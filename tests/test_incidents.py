@@ -256,7 +256,7 @@ def test_backup_roundtrip_keeps_exact_incident_and_operational_occurrence(tmp_pa
     store.record_occurrence("gen-one", source)
     report = store.submit("backup-report", source, "Visible refusal", {"build_sha": "capture"})
     before = store._path(report["incident_id"]).read_bytes()
-    archive = Path(manager.create("erin")["path"])
+    archive = Path(manager.create("default")["path"])
     assert manager.restore_test(archive)["restore_tested"] is True
     restored_root = tmp_path / "isolated-report-restore"
     manager.restore(archive, target_data_root=restored_root)

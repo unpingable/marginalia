@@ -58,7 +58,7 @@ No production image is built from uncommitted work.
 
 ## Deployment inputs
 
-The operator provides an ignored `.env` plus two NAS-backed paths:
+The operator provides an ignored `.env` plus two owner-only directories:
 
 ```text
 config/providers.json

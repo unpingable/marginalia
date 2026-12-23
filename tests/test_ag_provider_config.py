@@ -208,7 +208,7 @@ def test_command_model_selection_distinguishes_explicit_and_provider_default(
     assert daemon.count('model_argument = "omit"') == 1
 
 
-def test_duplicate_erinfacing_selections_share_one_physical_model_policy(
+def test_duplicate_writer_facing_selections_share_one_physical_model_policy(
     tmp_path: Path,
 ) -> None:
     secrets = tmp_path / "secrets"

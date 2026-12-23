@@ -92,7 +92,7 @@ def test_refusal_records_are_collected_and_restored(tmp_path):
         application_root(manager.data_root) / "native-writer-intents"
     )
 
-    entries = manager._collect("erin")
+    entries = manager._collect("default")
 
     registry_member = "payload/operations/unsupported-writers.json"
     intent_member = f"payload/operations/native-writer-intents/{relative_intent.as_posix()}"
@@ -103,7 +103,7 @@ def test_refusal_records_are_collected_and_restored(tmp_path):
     assert isinstance(operations["CODE-02"], str)
     assert entries[intent_member] == intent_bytes
 
-    created = manager.create("erin")
+    created = manager.create("default")
     target = tmp_path / "restored"
     manager.restore(Path(created["path"]), target_data_root=target)
 

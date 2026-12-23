@@ -12,6 +12,7 @@ import fcntl
 from datetime import datetime, timezone
 import hashlib
 import ipaddress
+import itertools
 import json
 import os
 import re
@@ -354,9 +355,34 @@ class TrustedTargetAdapter:
         if p["budgets"]["max_new_requests"] != 2:
             raise ControllerRefusal("target verification requires exactly two bounded probes")
         if p["kind"] == "household-compose":
+            # The installation's own paths come from its digest-pinned profile.
+            # Only their relationships are fixed here.
+            household = p["household"]
+            _closed(
+                household,
+                {
+                    "schema",
+                    "release_root",
+                    "admission",
+                    "runtime_correspondence_sha256",
+                    "service_profiles",
+                    "predecessor_artifacts",
+                },
+            )
+            if household["schema"] != "marginalia.household-installation/v2":
+                raise ControllerRefusal("household installation schema invalid")
+            layout = _path(p["compose"]["cwd"])
+            releases = _path(household["release_root"])
+            # Candidate source, controller state, releases and the installation must
+            # not contain one another, so a job cannot supply its own overlays.
+            separate = [releases, layout, _path(p["source_root"]).parent, _path(p["state_root"])]
+            if len(releases.parts) < 3 or any(
+                a.is_relative_to(b) for a, b in itertools.permutations(separate, 2)
+            ):
+                raise ControllerRefusal("household installation roots overlap")
             expected = [
-                "/opt/marginalia-stack/compose.ag-ng-base.yaml",
-                "/opt/marginalia-stack/compose.ag-ng-overlay.yaml",
+                str(layout / "compose.ag-ng-base.yaml"),
+                str(layout / "compose.ag-ng-overlay.yaml"),
             ]
             if (
                 services != HOUSEHOLD
@@ -364,10 +390,7 @@ class TrustedTargetAdapter:
                 or len(p["compose"]["files"]) != 5
                 or [d["path"] for d in p["compose"]["files"][:2]] != expected
                 or any(
-                    not _path(d["path"]).is_relative_to(
-                        Path("/srv/marginalia/qualification/compose-work")
-                    )
-                    for d in p["compose"]["files"][2:]
+                    not _path(d["path"]).is_relative_to(releases) for d in p["compose"]["files"][2:]
                 )
                 or [Path(d["path"]).name for d in p["compose"]["files"][2:]]
                 != [
@@ -375,23 +398,9 @@ class TrustedTargetAdapter:
                     "compose.web-new.yaml",
                     "compose.web-new.yaml",
                 ]
-                or p["compose"]["env_file"]["path"] != "/opt/marginalia-stack/.env.ag-ng"
-                or p["compose"]["cwd"] != "/opt/marginalia-stack"
+                or p["compose"]["env_file"]["path"] != str(layout / ".env.ag-ng")
             ):
                 raise ControllerRefusal("household target is not the installed five-service layout")
-            household = p["household"]
-            _closed(
-                household,
-                {
-                    "schema",
-                    "admission",
-                    "runtime_correspondence_sha256",
-                    "service_profiles",
-                    "predecessor_artifacts",
-                },
-            )
-            if household["schema"] != "marginalia.household-installation/v1":
-                raise ControllerRefusal("household installation schema invalid")
             _closed(household["admission"], {"path", "sha256"})
             _path(household["admission"]["path"])
             _digest(household["admission"]["sha256"])

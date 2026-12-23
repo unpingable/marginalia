@@ -42,12 +42,12 @@ Author-facing, roughly:
 
 > GLM 5.3 · 15,937 input · 5,526 completion (5,310 reasoning) · $0.047
 
-> Doverton session: $0.38 · OpenRouter key: $19.62 remaining
+> This session: $0.42 · provider credit remaining: $12.00
 
 The per-turn number matters more than it looks: GLM 5.3 full costs **$0.047** at
 this session's size against **$0.0018** for Flash — 26×, and Orion is free. That
-is a choice worth showing the author at the point she makes it, not a report she
-reads afterwards.
+is a choice worth showing the author at the point of making it, not a report
+read afterwards.
 
 ## 3. The engineering payoff
 

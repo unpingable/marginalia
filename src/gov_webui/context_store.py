@@ -7,11 +7,11 @@ enabling multi-user or multi-project governor usage without cross-contamination.
 
 Context directory layout:
     ~/.governor-contexts/
-    +-- erin-novel-1/
+    +-- first-novel/
     |   +-- _context.json          # GovernorContext metadata
     |   +-- .governor/             # Standard governor state
     |   +-- .fiction-gov/          # Fiction governor state (if mode=fiction)
-    +-- james-agent-governor/
+    +-- second-novel/
         +-- _context.json
         +-- .governor/
 """

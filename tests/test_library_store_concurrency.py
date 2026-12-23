@@ -24,7 +24,7 @@ from gov_webui.library_store import LibraryConcurrentModificationError, LibraryS
 def store_at(tmp_path: Path) -> LibraryStore:
     return LibraryStore(
         tmp_path / "library.json",
-        default_context_id="erin-novel",
+        default_context_id="sample-novel",
         writer_lock=generation_writer_lock(tmp_path / "library.json", create=True),
     )
 
@@ -72,7 +72,9 @@ def test_ordinary_writes_still_succeed(tmp_path: Path) -> None:
 def test_a_fresh_library_writes_without_a_prior_fingerprint(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "library.json"
     store = LibraryStore(
-        path, default_context_id="erin-novel", writer_lock=generation_writer_lock(path, create=True)
+        path,
+        default_context_id="sample-novel",
+        writer_lock=generation_writer_lock(path, create=True),
     )
     assert path.exists()
     assert store.snapshot().default_project_id

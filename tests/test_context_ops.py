@@ -35,7 +35,7 @@ def _seed_session(tmp_path: Path):
     data_root = tmp_path / "data"
     library = LibraryStore(
         data_root / "marginalia" / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(data_root / "marginalia" / "library.json", create=True),
     )
     project = library.default_project()
@@ -59,7 +59,7 @@ def _operations(data_root: Path) -> ContextOperations:
     migrate_state_layout(data_root, writer_lock=WriterLock(data_root, create=True))
     return ContextOperations(
         data_root=data_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         model_config=None,
         maintenance_model="claude-sonnet-4-20250514",
     )
@@ -164,7 +164,7 @@ def test_plan_counts_the_project_context_generation_actually_sends(tmp_path: Pat
     data_root = tmp_path / "data"
     library = LibraryStore(
         data_root / "marginalia" / "library.json",
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
         writer_lock=generation_writer_lock(data_root / "marginalia" / "library.json", create=True),
     )
     project = library.default_project()
@@ -311,7 +311,7 @@ def test_preflight_rejects_summary_whose_source_story_was_mutated(tmp_path: Path
     )
     healthy = migration_preflight(
         data_root=data_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
     )
 
     session_path = next((data_root / ".governor" / project.context_id / "sessions").glob("*.json"))
@@ -320,7 +320,7 @@ def test_preflight_rejects_summary_whose_source_story_was_mutated(tmp_path: Path
     session_path.write_text(json.dumps(raw), encoding="utf-8")
     damaged = migration_preflight(
         data_root=data_root,
-        default_context_id="erin-writing",
+        default_context_id="novel-writing",
     )
 
     assert healthy["ready"] is True

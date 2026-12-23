@@ -1,6 +1,6 @@
 # Generation evidence deployment specification
 
-This uses existing Marginalia, Compose, NAS, and operator mechanisms. It does
+This uses existing Marginalia, Compose, storage, and operator mechanisms. It does
 not create a separate security platform.
 
 ## Process ownership and readers
@@ -37,12 +37,12 @@ records the key ID. Rotation is additive: retain old versions until every
 matching live body and retained backup has expired.
 
 Keys are never below `MARGINALIA_DATA_ROOT`, in Git, in project exports, or in a
-workspace archive. On this installation they live under the owner-only NAS
-recovery hierarchy. Entrypoints copy a bind-mounted source into a root-owned
+workspace archive. Keep them in an owner-only recovery
+location on separate storage. Entrypoints copy a bind-mounted source into a root-owned
 `0600` file inside each authorized container.
 
 A backup is not evidence-recoverable merely because checksums pass. Restore a
-ciphertext sample into an isolated root, separately supply the matching NAS
+ciphertext sample into an isolated root, separately supply the matching
 keyring, and prove decryption. Record the key ID used without recording key
 bytes. Losing that key makes retained ciphertext unrecoverable.
 

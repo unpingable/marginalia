@@ -40,7 +40,7 @@ def document(*claims, world=(), narrative=()):
 
 def claim(id="a", **changes):
     return Claim(
-        id=id, anchor_id="world-1", subject="Halo", predicate="rank", value="Sergeant", **changes
+        id=id, anchor_id="world-1", subject="Wren", predicate="rank", value="Sergeant", **changes
     )
 
 
@@ -94,7 +94,7 @@ def test_04_speech_before_knowledge_is_flagged():
 
 def test_05_observer_disagreement_is_not_world_contradiction():
     a = claim(perspective="belief", observer="Inez")
-    b = a.model_copy(update={"id": "b", "observer": "Nouran", "value": "Captain"})
+    b = a.model_copy(update={"id": "b", "observer": "Tobiah", "value": "Captain"})
     assert kinds(document(a, b)) == ["observer_disagreement"]
 
 
@@ -149,7 +149,7 @@ def test_10_inferred_temporal_relation_acquires_no_mutation_authority(product_cl
     project = adapter._project_record(None).id
     item = adapter._get_canon_review_store(project).add(
         kind="world_rule",
-        subject="Halo",
+        subject="Wren",
         statement="changed rank later",
         warrant="inferred_implication",
     )
@@ -218,7 +218,7 @@ def test_finite_order_model_all_three_event_graphs_and_linear_extensions():
 
 def test_cas_source_binding_and_clearing_preserve_anchors(product_client):
     client, adapter = product_client
-    client.post("/v1/story/world-rules", json={"rule": "Halo is Sergeant until the promotion."})
+    client.post("/v1/story/world-rules", json={"rule": "Wren is Sergeant until the promotion."})
     ctx, _ = adapter._resolve_context()
     path = ctx.governor_dir / "continuity" / "anchors.json"
     original = path.read_bytes()
@@ -246,7 +246,7 @@ def test_cas_source_binding_and_clearing_preserve_anchors(product_client):
 
 def test_changed_anchor_is_stale_and_excluded_until_explicit_reentry(product_client):
     client, adapter = product_client
-    client.post("/v1/story/world-rules", json={"rule": "Halo is Sergeant."})
+    client.post("/v1/story/world-rules", json={"rule": "Wren is Sergeant."})
     result = client.put(
         "/v1/story/canon-context", json={"expected_version": 0, "claims": [observed_claim(client)]}
     ).json()
@@ -255,7 +255,7 @@ def test_changed_anchor_is_stale_and_excluded_until_explicit_reentry(product_cli
 
     registry = create_registry(ctx.governor_dir, writer_lock=adapter._get_writer_lock())
     anchor = registry.get("world-1")
-    anchor.description = "Halo is Captain."
+    anchor.description = "Wren is Captain."
     registry.save(ctx.governor_dir / "continuity" / "anchors.json")
     view = client.get("/v1/story/canon-context").json()
     assert view["stale_claims"] == ["a"]
@@ -371,23 +371,23 @@ def test_new_claim_rejects_a_fact_changed_since_the_editor_loaded(
     client, adapter = product_client
     assert (
         client.post(
-            "/v1/story/characters", json={"name": "Halo", "description": "Sergeant"}
+            "/v1/story/characters", json={"name": "Wren", "description": "Sergeant"}
         ).status_code
         == 200
     )
     loaded = client.get("/v1/story/canon-context").json()
-    fact = next(a for a in loaded["anchors"] if a["id"] == "char-halo")
+    fact = next(a for a in loaded["anchors"] if a["id"] == "char-wren")
     assert "Sergeant" in fact["description"]
     assert (
         client.post(
-            "/v1/story/characters", json={"name": "Halo", "description": "Captain"}
+            "/v1/story/characters", json={"name": "Wren", "description": "Captain"}
         ).status_code
         == 200
     )
     metadata = {
         "id": "rank",
-        "anchor_id": "char-halo",
-        "subject": "Halo",
+        "anchor_id": "char-wren",
+        "subject": "Wren",
         "predicate": "rank",
         "value": "Sergeant",
     }
@@ -400,7 +400,7 @@ def test_new_claim_rejects_a_fact_changed_since_the_editor_loaded(
     assert client.get("/v1/story/canon-context").json()["document"]["version"] == 0
     # Explicit reload and re-entry confirms the displayed current fact.
     fresh = client.get("/v1/story/canon-context").json()
-    current = next(a for a in fresh["anchors"] if a["id"] == "char-halo")
+    current = next(a for a in fresh["anchors"] if a["id"] == "char-wren")
     metadata.update(value="Captain", source_sha256=current["source_sha256"])
     saved = client.put(
         "/v1/story/canon-context", json={"expected_version": 0, "claims": [metadata]}

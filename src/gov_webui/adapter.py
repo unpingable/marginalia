@@ -14,7 +14,7 @@ API info:    http://localhost:8000/api/info
 Configuration via environment variables:
     MARGINALIA_DATA_ROOT - Persistent application root (default: ~/.marginalia)
     GOVERNOR_DAEMON_DIR  - AG daemon state directory (default: DATA_ROOT/.governor)
-    GOVERNOR_CONTEXT_ID - Active context ID (default: "default")
+    GOVERNOR_CONTEXT_ID - Active context ID (default: the existing library's, else "default")
     GOVERNOR_MODE       - Must be "fiction" for the Marginalia product
     GOVERNOR_CONTEXTS_DIR - AG context base (default: GOVERNOR_DAEMON_DIR)
     GOVERNOR_AUTH_TOKEN - Bearer token for mutating endpoints (default: "" = no auth)
@@ -154,6 +154,7 @@ from gov_webui.library_store import (
     LibraryStoreError,
     ProjectNotFoundError,
     ProjectRecord,
+    resolve_context_id,
     WorkspaceNotFoundError,
     WorkspaceRecord,
 )
@@ -247,7 +248,9 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 CLAUDE_PATH = os.environ.get("CLAUDE_PATH", "claude")  # Path to claude CLI for claude-code backend
 CODEX_PATH = os.environ.get("CODEX_PATH", "codex")  # Path to codex CLI for codex backend
-GOVERNOR_CONTEXT_ID = os.environ.get("GOVERNOR_CONTEXT_ID", "default")
+GOVERNOR_CONTEXT_ID = resolve_context_id(
+    Path(MARGINALIA_DATA_ROOT), os.environ.get("GOVERNOR_CONTEXT_ID")
+)
 MARGINALIA_SYNTHETIC_CONTEXT_ID = os.environ.get(
     "MARGINALIA_SYNTHETIC_CONTEXT_ID", f"{GOVERNOR_CONTEXT_ID}-synthetic"
 )
@@ -1915,7 +1918,7 @@ def _library_workspace_payload(
 
 @app.get("/v1/workspaces")
 async def list_library_workspaces() -> dict[str, Any]:
-    """List lightweight household contexts; this is not an authentication boundary."""
+    """List lightweight workspaces; this is not an authentication boundary."""
     try:
         library = _get_library_store()
         conversation_counts = library.conversation_counts()
@@ -6199,11 +6202,11 @@ class ArtifactCanonProposalRequest(BaseModel):
 
 # A statement whose subject or object is a bare reference cannot be read on its
 # own, and the canon block is exactly that: a flat list with no surrounding
-# prose. "Halo: subject to the same prohibition for the same reason" resolves
+# prose. "Wren: bound by the same ruling for the same reason" resolves
 # against whatever prohibition happens to sit nearest it.
 # A statement whose subject or object is a bare reference cannot be read on its
 # own, and the canon block is exactly that: a flat list with no surrounding
-# prose. "Halo: subject to the same prohibition for the same reason" resolves
+# prose. "Wren: bound by the same ruling for the same reason" resolves
 # against whatever prohibition happens to sit nearest it.
 _ANAPHORIC_OPENERS = (
     "the same ",
