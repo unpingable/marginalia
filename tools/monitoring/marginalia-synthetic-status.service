@@ -1,0 +1,9 @@
+[Unit]
+Description=Observe Marginalia synthetic records for operator notifications
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/marginalia/synthetic-status.env
+ExecStart=/usr/bin/python3 ${MARGINALIA_MONITOR_SOURCE}/tools/monitoring/synthetic_status.py --records ${MARGINALIA_SYNTHETIC_RECORD_PATH} --models ${MARGINALIA_SYNTHETIC_MODELS} --probe-timeout ${MARGINALIA_SYNTHETIC_TIMEOUT_SECONDS} --output %h/.local/state/constellation/textfile/marginalia-synthetic.prom
+TimeoutStartSec=30
+NoNewPrivileges=true

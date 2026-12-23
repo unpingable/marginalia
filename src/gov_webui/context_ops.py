@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import asyncio
 import hashlib
 import os
@@ -12,26 +14,27 @@ from typing import Any
 from gov_webui.context_budget import (
     TiktokenCounter,
     as_messages,
-    choose_summary_prefix,
-    effective_context_policy,
-    maintenance_lookahead_tokens,
+    build_generation_context,
+    choose_maintenance_prefix,
+    model_context_policy,
 )
-from gov_webui.context_maintenance import ContextMaintainer, SummaryModelResult
+from gov_webui.context_maintenance import (
+    ContextMaintainer,
+    SummaryModelResult,
+    maintenance_source_for_prompt,
+)
 from gov_webui.context_summary import (
+    ContextMaintenanceRequired,
     ContextSummaryError,
     ContextSummaryStore,
     ContextTooLarge,
     CounterIdentity,
 )
 from gov_webui.creative_project import CreativeProjectError, CreativeProjectStore
+from gov_webui.durable_internal_generation import accept_internal_results, generate_internal
+from gov_webui.evidence_store import EncryptedEvidenceStore
 from gov_webui.fixed_context import fiction_fixed_context_messages
-from gov_webui.daemon_client import DaemonChatClient, default_socket_path
-from gov_webui.generation_outcome import (
-    AuthoredGeneration,
-    BlockedGeneration,
-    classify_daemon_result,
-)
-from gov_webui.governed_chat_adapter import GovernedChatAdapter
+from gov_webui.generation_store import GenerationStore
 from gov_webui.library_store import LibraryStore, ProjectRecord
 from gov_webui.model_providers import (
     ConfiguredModel,
@@ -39,6 +42,7 @@ from gov_webui.model_providers import (
     load_provider_catalog,
 )
 from gov_webui.session_store import ChatSession, SessionStore
+from gov_webui.state_layout import contexts_root, shared_root
 
 
 def _safe_ref(value: str) -> str:
@@ -47,6 +51,8 @@ def _safe_ref(value: str) -> str:
 
 class ContextOperations:
     """Resumable, non-narrative context bootstrap over durable sessions."""
+
+    writer_path_attributes = ("context_base",)
 
     def __init__(
         self,
@@ -58,23 +64,25 @@ class ContextOperations:
         socket_path: Path | None = None,
     ) -> None:
         self.data_root = data_root
-        self.context_base = data_root / ".governor"
+        self.writer_lock = WriterLock(data_root, create=True)
+        self.context_base = contexts_root(data_root)
         self.library = LibraryStore(
-            data_root / "marginalia" / "library.json",
+            shared_root(data_root) / "library.json",
             default_context_id=default_context_id,
         )
         self.model_config = model_config
         self.maintenance_model_id = maintenance_model
-        self.socket_path = socket_path or default_socket_path(self.context_base)
+        # Retained as an ignored constructor parameter for CLI compatibility
+        # during the state-layout transition. Context builds no longer use a
+        # classic daemon socket.
+        self.socket_path = socket_path
 
     def _maintenance_model(self) -> ConfiguredModel:
         if self.model_config is None:
             raise ContextSummaryError(
                 "context build requires --model-config or MARGINALIA_MODEL_CONFIG"
             )
-        model = load_provider_catalog(self.model_config).require_available(
-            self.maintenance_model_id
-        )
+        model = load_provider_catalog(self.model_config).resolve(self.maintenance_model_id)
         if model.purpose != "context-maintenance":
             raise ContextSummaryError(
                 "configured context-maintenance model is not marked for context maintenance"
@@ -118,7 +126,9 @@ class ContextOperations:
         return sessions
 
     def _store(self, project: ProjectRecord) -> ContextSummaryStore:
-        return ContextSummaryStore(self.context_base / project.context_id)
+        return ContextSummaryStore(
+            self.context_base / project.context_id, writer_lock=self.writer_lock
+        )
 
     def _counter(self, policy: Any) -> TiktokenCounter:
         return TiktokenCounter(policy.tokenizer_encoding, policy.token_safety_multiplier)
@@ -168,14 +178,14 @@ class ContextOperations:
             True,
         )
 
-    def _session_window(self, session: ChatSession, catalog: Any | None) -> int | None:
-        """The declared context window of the model this session will next use."""
-        if catalog is None:
-            return None
-        try:
-            return catalog.resolve(session.model).context_window_tokens
-        except ProviderConfigurationError:
-            return None
+    def _session_policy(self, session, policy, catalog):
+        model = None
+        if catalog is not None:
+            try:
+                model = catalog.resolve(session.model)
+            except ProviderConfigurationError:
+                pass
+        return model_context_policy(policy, model)
 
     def _fixed_context(self, project: ProjectRecord) -> list[dict[str, str]]:
         """The same application-owned blocks generation sends with every turn."""
@@ -226,9 +236,7 @@ class ContextOperations:
                 # it is resolved per session rather than once per project.
                 window_error: str | None = None
                 try:
-                    policy = effective_context_policy(
-                        project_policy, self._session_window(session, catalog)
-                    )
+                    policy = self._session_policy(session, project_policy, catalog)
                 except ContextTooLarge as exc:
                     policy = project_policy
                     window_error = str(exc)
@@ -271,22 +279,25 @@ class ContextOperations:
                 except ContextSummaryError as exc:
                     error = str(exc) if error is None else error
                 try:
-                    # No watermark shortcut: the watermark measures history alone,
-                    # while admission measures fixed context plus history plus the
-                    # prompt. Asking for the required prefix directly is the same
-                    # question generation asks.
-                    required_covered = len(
-                        choose_summary_prefix(
-                            session,
-                            fixed_messages,
-                            "Continue the story.",
-                            policy,
-                            counter,
-                            additional_reserve_tokens=maintenance_lookahead_tokens(policy),
-                        )
+                    # Measure the real summary against the current turn budget,
+                    # just as runtime admission does. A desired growth reserve
+                    # cannot turn an already usable session into a blocked one.
+                    built = build_generation_context(
+                        session=session,
+                        fixed_messages=fixed_messages,
+                        pending_user="Continue the story.",
+                        policy=policy,
+                        counter=counter,
+                        summary=summary if valid_summary else None,
                     )
+                    required_covered = built.metrics.summarized_message_count
+                    summary_ready = True
+                except ContextMaintenanceRequired as exc:
+                    required_covered = exc.required_covered_messages or 0
+                    summary_ready = False
                 except ContextSummaryError as exc:
                     error = str(exc) if error is None else error
+                    summary_ready = False
                 needs_summary = required_covered > 0
                 # Three outcomes, not two. Reporting a definite shortfall is safe
                 # and actionable; claiming readiness from inputs generation will
@@ -295,12 +306,8 @@ class ContextOperations:
                 summary_ready: bool | None
                 if error is not None:
                     summary_ready = False
-                elif needs_summary and not (valid_summary and covered >= required_covered):
-                    summary_ready = False
-                elif estimated or counter_changed:
+                elif summary_ready and (estimated or counter_changed):
                     summary_ready = None
-                else:
-                    summary_ready = True
                 if summary_ready is not True:
                     ready = False
                 reports.append(
@@ -328,23 +335,44 @@ class ContextOperations:
 
     async def _generate(
         self,
-        adapter: GovernedChatAdapter,
+        project: ProjectRecord,
+        session: ChatSession,
         messages: list[dict[str, str]],
         configured_model: str,
         maintenance_model: ConfiguredModel,
     ) -> SummaryModelResult:
-        raw = await adapter.chat_send(messages=messages, model=configured_model)
-        outcome = classify_daemon_result(raw, configured_model)
-        if isinstance(outcome, BlockedGeneration):
-            raise ContextSummaryError("context-maintenance output was blocked")
-        if not isinstance(outcome, AuthoredGeneration) or outcome.model != configured_model:
-            raise ContextSummaryError("context-maintenance model returned an invalid result")
-        return SummaryModelResult(
-            content=outcome.content,
-            usage=outcome.usage,
-            receipt_id=outcome.receipt["receipt_id"],
+        context_root = self.context_base / project.context_id
+        result = await generate_internal(
+            purpose="context-maintenance",
+            project_id=project.id,
+            context_id=project.context_id,
+            context_root=context_root,
+            session_id=session.id,
+            session_store=SessionStore(context_root / "sessions"),
+            generation_store=GenerationStore(
+                context_root / "marginalia" / "generation.sqlite", writer_lock=self.writer_lock
+            ),
+            evidence_store=EncryptedEvidenceStore(
+                context_root / "marginalia" / "generation-evidence",
+                Path(
+                    os.environ.get(
+                        "MARGINALIA_EVIDENCE_KEY_FILE",
+                        "/run/secrets/marginalia-generation/marginalia-evidence-keys.json",
+                    )
+                ),
+                writer_lock=self.writer_lock,
+            ),
+            messages=messages,
+            configured_model=configured_model,
             provider_id=maintenance_model.provider_id,
-            model_id=maintenance_model.model_id,
+            maintenance_source=maintenance_source_for_prompt(session, messages),
+        )
+        return SummaryModelResult(
+            content=result.content,
+            usage=result.usage,
+            receipt_id=result.candidate_id,
+            provider_id=result.provider_id,
+            model_id=result.model_id,
         )
 
     async def build(
@@ -362,91 +390,91 @@ class ContextOperations:
             store = self._store(project)
             project_policy = store.policy()
             fixed_messages = self._fixed_context(project)
-            maintenance_id = f"{project.context_id[:116]}-maintenance"
-            adapter = GovernedChatAdapter(
-                DaemonChatClient(str(self.socket_path)),
-                context_id=maintenance_id,
-                expected_governor_dir=str(self.context_base),
-            )
-            try:
-                for session in self._sessions(project, session_id=session_id):
-                    counter, counter_identity, _estimated = self._session_counter(
-                        session, project_policy, catalog
-                    )
-                    policy = effective_context_policy(
-                        project_policy, self._session_window(session, catalog)
-                    )
-                    history_tokens = counter.count_messages(as_messages(session.messages))
-                    try:
-                        existing = store.load(session)
-                    except ContextSummaryError:
-                        existing = None
-                    # The watermark is not consulted here: a session under it can
-                    # still need coverage once the project's fixed context and a
-                    # prompt are counted, and this command exists to repair exactly
-                    # that. An empty required prefix below still reports not_needed.
-                    source = choose_summary_prefix(
-                        session,
-                        fixed_messages,
-                        "Continue the story.",
-                        policy,
-                        counter,
-                        additional_reserve_tokens=maintenance_lookahead_tokens(policy),
-                    )
-                    if not source:
-                        reports.append(
-                            {
-                                "session_ref": _safe_ref(session.id),
-                                "status": "not_needed",
-                                "history_tokens": history_tokens,
-                            }
-                        )
-                        continue
-                    if existing is not None and len(existing.source.covered_message_ids) >= len(
-                        source
-                    ):
-                        reports.append(
-                            {
-                                "session_ref": _safe_ref(session.id),
-                                "status": "already_valid",
-                                "covered_messages": len(existing.source.covered_message_ids),
-                            }
-                        )
-                        continue
-
-                    async def generate(
-                        messages: list[dict[str, str]],
-                        configured_model: str,
-                    ) -> SummaryModelResult:
-                        return await self._generate(
-                            adapter,
-                            messages,
-                            configured_model,
-                            maintenance_model,
-                        )
-
-                    maintainer = ContextMaintainer(
-                        store=store,
-                        policy=policy,
-                        counter=counter,
-                        configured_model=maintenance_model.id,
-                        provider_id=maintenance_model.provider_id,
-                        model_id=maintenance_model.model_id,
-                        generate=generate,
-                        compatible_configured_models=compatible_models,
-                        counter_identity=counter_identity,
-                    )
-                    summary = await maintainer.maintain(session, source)
+            for session in self._sessions(project, session_id=session_id):
+                counter, counter_identity, _estimated = self._session_counter(
+                    session, project_policy, catalog
+                )
+                policy = self._session_policy(session, project_policy, catalog)
+                history_tokens = counter.count_messages(as_messages(session.messages))
+                try:
+                    existing = store.load(session)
+                except ContextSummaryError:
+                    existing = None
+                # The watermark is not consulted here: a session under it can
+                # still need coverage once the project's fixed context and a
+                # prompt are counted, and this command exists to repair exactly
+                # that. An empty required prefix below still reports not_needed.
+                source = choose_maintenance_prefix(
+                    session,
+                    fixed_messages,
+                    policy,
+                    counter,
+                )
+                if not source:
                     reports.append(
                         {
                             "session_ref": _safe_ref(session.id),
-                            "status": "built",
-                            "covered_messages": len(summary.source.covered_message_ids),
-                            "source_sha256": summary.source.prefix_sha256,
+                            "status": "not_needed",
+                            "history_tokens": history_tokens,
                         }
                     )
-            finally:
-                await adapter.close()
+                    continue
+                if existing is not None and len(existing.source.covered_message_ids) >= len(source):
+                    reports.append(
+                        {
+                            "session_ref": _safe_ref(session.id),
+                            "status": "already_valid",
+                            "covered_messages": len(existing.source.covered_message_ids),
+                        }
+                    )
+                    continue
+
+                async def generate(
+                    messages: list[dict[str, str]],
+                    configured_model: str,
+                ) -> SummaryModelResult:
+                    return await self._generate(
+                        project,
+                        session,
+                        messages,
+                        configured_model,
+                        maintenance_model,
+                    )
+
+                maintainer = ContextMaintainer(
+                    store=store,
+                    policy=policy,
+                    counter=counter,
+                    configured_model=maintenance_model.id,
+                    provider_id=maintenance_model.provider_id,
+                    model_id=maintenance_model.model_id,
+                    generate=generate,
+                    compatible_configured_models=compatible_models,
+                    counter_identity=counter_identity,
+                    generation_policy=model_context_policy(project_policy, maintenance_model),
+                    generation_counter=TiktokenCounter(
+                        maintenance_model.tokenizer_encoding,
+                        maintenance_model.token_safety_multiplier,
+                    ),
+                )
+                summary = await maintainer.maintain(session, source)
+                generation_store = GenerationStore(
+                    self.context_base / project.context_id / "marginalia" / "generation.sqlite",
+                    writer_lock=self.writer_lock,
+                )
+                accept_internal_results(
+                    generation_store,
+                    summary.generator.receipt_ids,
+                    artifact_id=(f"context-summary:{session.id}:{summary.source.prefix_sha256}"),
+                )
+                reports.append(
+                    {
+                        "session_ref": _safe_ref(session.id),
+                        "status": "built",
+                        "covered_messages": len(summary.source.covered_message_ids),
+                        "source_sha256": summary.source.prefix_sha256,
+                    }
+                )
         return {"ready": True, "sessions": reports}
 
     def validate(
@@ -462,6 +490,7 @@ class ContextOperations:
             session_id=session_id,
         )
 
+    @writer_transaction
     def activate(
         self,
         *,

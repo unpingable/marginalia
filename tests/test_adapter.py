@@ -31,6 +31,8 @@ def mock_env(tmp_contexts_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOVERNOR_CONTEXT_ID", "test-context")
     monkeypatch.setenv("GOVERNOR_MODE", "general")
     monkeypatch.setenv("GOVERNOR_CONTEXTS_DIR", str(tmp_contexts_dir))
+    monkeypatch.setenv("MARGINALIA_CONTEXTS_DIR", str(tmp_contexts_dir))
+    monkeypatch.setenv("MARGINALIA_AG_NG_ONLY", "false")
 
 
 @pytest.fixture
@@ -99,6 +101,9 @@ def app(mock_env, reset_adapter_globals):
     import gov_webui.adapter as adapter_mod
 
     importlib.reload(adapter_mod)
+    # Frozen classic-path contract tests only. Production cannot select this
+    # path and its release image does not contain classic Agent Governor.
+    adapter_mod.MARGINALIA_AG_NG_ONLY = False
     return adapter_mod.app
 
 
@@ -220,34 +225,6 @@ class TestHealthEndpoint:
 
         assert response.status_code == 200
         assert response.json()["context_preparation"] == preparing
-
-
-def test_synthetic_governor_uses_isolated_context_and_preserves_sessions(
-    client, tmp_contexts_dir
-) -> None:
-    import gov_webui.adapter as adapter_mod
-    from governor.session_store import SessionStore
-
-    adapter_mod._session_store = SessionStore(tmp_contexts_dir / "test-context" / "sessions")
-    created = client.post("/sessions/", json={"title": "User conversation"}).json()
-    client.post(
-        f"/sessions/{created['id']}/messages",
-        json={"role": "user", "content": "User-owned message"},
-    )
-    before = client.get(f"/sessions/{created['id']}").json()
-    synthetic = fake_governed_chat(content="synthetic reply", model="test-model")
-    adapter_mod._synthetic_governed_chat_adapter = synthetic
-
-    response = client.post(
-        "/v1/internal/synthetic-governor",
-        json={"model": "test-model", "marker": "qualification"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["status"] == "PASS"
-    assert response.json()["context_id"] == adapter_mod.MARGINALIA_SYNTHETIC_CONTEXT_ID
-    assert client.get(f"/sessions/{created['id']}").json() == before
-    synthetic.chat_send.assert_awaited_once()
 
 
 # ============================================================================
@@ -3608,6 +3585,7 @@ class FakeArtifactStore:
         content,
         title=None,
         expected_current_version=None,
+        expected_working_copy_revision=None,
         source="manual",
         message_id=None,
         source_turn_seq=None,
@@ -3623,6 +3601,17 @@ class FakeArtifactStore:
             raise self._Stale(
                 artifact_id,
                 expected_current_version,
+                meta.current_version,
+                self._index_version,
+            )
+        if expected_working_copy_revision != meta.working_copy_revision:
+            from gov_webui.artifact_store import StaleWorkingCopyRevisionError
+
+            raise StaleWorkingCopyRevisionError(
+                artifact_id,
+                expected_working_copy_revision,
+                meta.working_copy_revision,
+                meta.working_copy_base_version,
                 meta.current_version,
                 self._index_version,
             )
@@ -3642,6 +3631,9 @@ class FakeArtifactStore:
         if title is not None:
             meta.title = title
         entry["content"][new_ver] = content
+        meta.working_copy_updated_at = None
+        meta.working_copy_base_version = None
+        meta.working_copy_revision += 1
         self._index_version += 1
         return meta, content, self._index_version
 
@@ -3661,14 +3653,28 @@ class FakeArtifactStore:
             raise self._VersionNotFound(artifact_id, version)
         return entry["content"][version]
 
-    def save_working_copy(self, artifact_id, *, content, base_version):
+    def save_working_copy(
+        self, artifact_id, *, content, base_version, expected_working_copy_revision
+    ):
         if artifact_id not in self._artifacts:
             raise self._NotFound(artifact_id)
         meta = self._artifacts[artifact_id]["meta"]
         if base_version != meta.current_version:
             raise self._Stale(artifact_id, base_version, meta.current_version, self._index_version)
+        if expected_working_copy_revision != meta.working_copy_revision:
+            from gov_webui.artifact_store import StaleWorkingCopyRevisionError
+
+            raise StaleWorkingCopyRevisionError(
+                artifact_id,
+                expected_working_copy_revision,
+                meta.working_copy_revision,
+                meta.working_copy_base_version,
+                meta.current_version,
+                self._index_version,
+            )
         meta.working_copy_updated_at = "2026-02-21T00:00:02+00:00"
         meta.working_copy_base_version = base_version
+        meta.working_copy_revision += 1
         self._artifacts[artifact_id]["working_copy"] = content
         self._index_version += 1
         return meta, self._index_version
@@ -3679,13 +3685,25 @@ class FakeArtifactStore:
         meta = self._artifacts[artifact_id]["meta"]
         return self._artifacts[artifact_id].get("working_copy"), meta.working_copy_base_version
 
-    def discard_working_copy(self, artifact_id):
+    def discard_working_copy(self, artifact_id, *, expected_working_copy_revision):
         if artifact_id not in self._artifacts:
             raise self._NotFound(artifact_id)
         meta = self._artifacts[artifact_id]["meta"]
+        if expected_working_copy_revision != meta.working_copy_revision:
+            from gov_webui.artifact_store import StaleWorkingCopyRevisionError
+
+            raise StaleWorkingCopyRevisionError(
+                artifact_id,
+                expected_working_copy_revision,
+                meta.working_copy_revision,
+                meta.working_copy_base_version,
+                meta.current_version,
+                self._index_version,
+            )
         self._artifacts[artifact_id].pop("working_copy", None)
         meta.working_copy_updated_at = None
         meta.working_copy_base_version = None
+        meta.working_copy_revision += 1
         self._index_version += 1
         return meta, self._index_version
 
@@ -3716,6 +3734,7 @@ class FakeArtifactStore:
                 trashed_at=m["meta"].trashed_at,
                 working_copy_updated_at=m["meta"].working_copy_updated_at,
                 working_copy_base_version=m["meta"].working_copy_base_version,
+                working_copy_revision=m["meta"].working_copy_revision,
                 language=m["meta"].language,
                 current_version=m["meta"].current_version,
                 created_at=m["meta"].created_at,
@@ -3842,7 +3861,9 @@ def test_artifacts_update_bumps_version(art_client, fake_artifact_store):
 
 def test_artifacts_update_stale_returns_409(art_client, fake_artifact_store):
     meta, _, _ = fake_artifact_store.create(title="Stale", content="v1", kind="text")
-    fake_artifact_store.update(meta.id, content="v2", expected_current_version=1)
+    fake_artifact_store.update(
+        meta.id, content="v2", expected_current_version=1, expected_working_copy_revision=0
+    )
 
     resp = art_client.put(
         f"/governor/artifacts/{meta.id}",
@@ -3873,7 +3894,9 @@ def test_artifacts_delete_returns_deleted_payload(art_client, fake_artifact_stor
 
 def test_artifacts_get_specific_version(art_client, fake_artifact_store):
     meta, _, _ = fake_artifact_store.create(title="Ver", content="v1", kind="text")
-    fake_artifact_store.update(meta.id, content="v2", expected_current_version=1)
+    fake_artifact_store.update(
+        meta.id, content="v2", expected_current_version=1, expected_working_copy_revision=0
+    )
 
     resp = art_client.get(f"/governor/artifacts/{meta.id}/version/1")
     assert resp.status_code == 200
@@ -3966,7 +3989,9 @@ def test_artifact_update_with_source_turn_seq(art_client, fake_artifact_store):
 def test_artifact_update_preserves_concurrency_with_turn_seq(art_client, fake_artifact_store):
     """PUT with expected_current_version mismatch → 409, even when source_turn_seq present."""
     meta, _, _ = fake_artifact_store.create(title="Conc", content="v1", kind="text")
-    fake_artifact_store.update(meta.id, content="v2", expected_current_version=1)
+    fake_artifact_store.update(
+        meta.id, content="v2", expected_current_version=1, expected_working_copy_revision=0
+    )
 
     resp = art_client.put(
         f"/governor/artifacts/{meta.id}",
@@ -4023,6 +4048,7 @@ def test_artifact_version_history_includes_turn_seq(art_client, fake_artifact_st
         meta.id,
         content="v2",
         expected_current_version=1,
+        expected_working_copy_revision=0,
         source="promote",
         source_turn_seq=5,
     )

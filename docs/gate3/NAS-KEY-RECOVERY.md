@@ -1,7 +1,7 @@
 # Gate 3 key recovery custody
 
 The production recovery set is stored outside Git at
-`/tank/nfs/marginalia/recovery-secrets/gate3-109a0ef/` on the NFS NAS. The parent,
+`/mnt/nfs1/marginalia/recovery-secrets/gate3-109a0ef/` on the NFS NAS. The parent,
 release, and key files are owner-only (`0700` directories and `0600` files).
 The two copied files were byte-verified against the separately held host recovery
 copy on 2026-09-07.

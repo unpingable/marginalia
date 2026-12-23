@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,7 @@ from gov_webui.context_summary import (
     ContextPolicy,
     ContextSummary,
     ContextSummaryError,
+    ContextTooLarge,
     ContextSummaryStore,
     SummaryFact,
     SummaryGenerator,
@@ -157,7 +160,7 @@ def test_prefix_selection_and_summary_create_no_gap_or_overlap() -> None:
 
 def test_summary_store_rejects_changed_source_but_accepts_later_append(tmp_path: Path) -> None:
     session = session_with_pairs(2, 100)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     summary = summary_for(session, session.messages[:2])
     store.save(summary)
 
@@ -176,7 +179,7 @@ def test_summary_store_rejects_changed_source_but_accepts_later_append(tmp_path:
 
 
 def test_policy_activation_is_reversible_and_separate_from_summary(tmp_path: Path) -> None:
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     assert store.policy().enabled is False
     assert store.set_enabled(True).enabled is True
     assert store.set_enabled(False).enabled is False
@@ -412,3 +415,63 @@ def test_narrowed_budget_changes_what_admission_accepts() -> None:
             counter=counter,
             summary=None,
         )
+
+
+def test_reserve_covers_configured_output_including_reasoning_capacity():
+    from gov_webui.context_budget import effective_context_policy
+
+    policy = ContextPolicy(updated_at=utc_now())
+    adjusted = effective_context_policy(policy, 40000, max_output_tokens=16384)
+    assert adjusted.output_reserve_tokens == 16384
+    assert adjusted.target_provider_input_tokens + adjusted.output_reserve_tokens == 40000
+    assert (
+        adjusted.application_tokens
+        + adjusted.provider_overhead_tokens
+        + adjusted.output_reserve_tokens
+        == 40000
+    )
+    assert policy.output_reserve_tokens == 8000  # saved project policy stays intact
+
+
+def test_measured_route_reserves_allow_a_truthful_small_window_and_refuse_impossible_combination():
+    from gov_webui.context_budget import effective_context_policy
+
+    policy = ContextPolicy(updated_at=utc_now())
+    local = effective_context_policy(
+        policy,
+        24576,
+        provider_overhead_tokens=2048,
+        output_reserve_tokens=4096,
+        max_output_tokens=12288,
+    )
+    assert local.application_tokens == 10240
+    assert local.output_reserve_tokens == 12288
+    with pytest.raises(ContextTooLarge, match="output_reserve=30000"):
+        effective_context_policy(policy, 24576, max_output_tokens=30000)
+
+
+def test_admission_budget_inequality_across_declared_windows_and_output_caps():
+    from gov_webui.context_budget import effective_context_policy
+
+    checked = refused = 0
+    for window in (16000, 24576, 40000, 1310720):
+        for overhead in (0, 2048, 16000):
+            for output in (4096, 12288, 16384, 32768):
+                policy = ContextPolicy(updated_at=utc_now())
+                try:
+                    result = effective_context_policy(
+                        policy, window, provider_overhead_tokens=overhead, max_output_tokens=output
+                    )
+                except ContextTooLarge:
+                    refused += 1
+                    continue
+                checked += 1
+                assert result.output_reserve_tokens >= output
+                assert (
+                    result.application_tokens
+                    + result.provider_overhead_tokens
+                    + result.output_reserve_tokens
+                    <= window
+                )
+                assert result.application_tokens >= 4000
+    assert checked and refused

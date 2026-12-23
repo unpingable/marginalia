@@ -9,6 +9,9 @@ creative direction between projects.
 
 from __future__ import annotations
 
+from gov_webui.durable_io import PublicationUncertainError, write_json_atomic
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import json
 import os
 import threading
@@ -62,9 +65,14 @@ class CreativeProjectConfig(BaseModel):
 class CreativeProjectStore:
     """Atomic, context-bound storage for one creative project."""
 
+    writer_path_attributes = ("path",)
+
     _MAX_FIELD_LENGTH = 20_000
 
-    def __init__(self, context_root: Path, context_id: str) -> None:
+    def __init__(
+        self, context_root: Path, context_id: str, *, writer_lock: WriterLock | None = None
+    ) -> None:
+        self.writer_lock = writer_lock
         if not context_id or context_id in {".", ".."}:
             raise ValueError("context_id must identify one project")
         self.context_root = context_root.resolve()
@@ -113,10 +121,10 @@ class CreativeProjectStore:
 
     def get(self) -> CreativeProjectConfig:
         with self._lock:
-            with project_state_lock(self.context_root):
-                self._config = self._load()
-                return self._config.model_copy(deep=True)
+            self._config = self._load()
+            return self._config.model_copy(deep=True)
 
+    @writer_transaction
     def update(
         self,
         *,
@@ -146,33 +154,24 @@ class CreativeProjectStore:
                 self._config = updated
                 return updated.model_copy(deep=True)
 
+    @writer_transaction
     def _save(self, config: CreativeProjectConfig) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
-        payload = (
-            json.dumps(
-                config.model_dump(mode="json"),
-                indent=2,
-                ensure_ascii=False,
-            )
-            + "\n"
-        )
         try:
-            with temporary.open("w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
-            directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+            write_json_atomic(self.path, config.model_dump(mode="json"))
+        except PublicationUncertainError as exc:
             try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+                if self._load() == config:
+                    self._config = config
+                    return
+            except Exception as reload_error:
+                raise CreativeProjectError(
+                    f"cannot reload uncertain creative project at {self.path}: {exc}"
+                ) from reload_error
+            raise CreativeProjectError(
+                f"cannot persist creative project at {self.path}: {exc}"
+            ) from exc
         except OSError as exc:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
             raise CreativeProjectError(
                 f"cannot persist creative project at {self.path}: {exc}"
             ) from exc

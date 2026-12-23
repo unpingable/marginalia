@@ -9,6 +9,10 @@ most often — because the next in-application change overwrote it.
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
+from gov_webui.writer_lock import WriterLock
+
 import json
 from pathlib import Path
 
@@ -18,7 +22,11 @@ from gov_webui.library_store import LibraryConcurrentModificationError, LibraryS
 
 
 def store_at(tmp_path: Path) -> LibraryStore:
-    return LibraryStore(tmp_path / "library.json", default_context_id="erin-novel")
+    return LibraryStore(
+        tmp_path / "library.json",
+        default_context_id="erin-novel",
+        writer_lock=generation_writer_lock(tmp_path / "library.json", create=True),
+    )
 
 
 def test_an_external_edit_is_refused_rather_than_overwritten(tmp_path: Path) -> None:
@@ -63,7 +71,9 @@ def test_ordinary_writes_still_succeed(tmp_path: Path) -> None:
 
 def test_a_fresh_library_writes_without_a_prior_fingerprint(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "library.json"
-    store = LibraryStore(path, default_context_id="erin-novel")
+    store = LibraryStore(
+        path, default_context_id="erin-novel", writer_lock=generation_writer_lock(path, create=True)
+    )
     assert path.exists()
     assert store.snapshot().default_project_id
 

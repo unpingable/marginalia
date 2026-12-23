@@ -8,6 +8,9 @@ only adds the organization needed to keep those records usable over time.
 
 from __future__ import annotations
 
+from gov_webui.durable_io import PublicationUncertainError, write_text_atomic
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import json
 import hashlib
 import os
@@ -108,10 +111,15 @@ class LibraryState(BaseModel):
 class LibraryStore:
     """Atomic project/lifecycle sidecar with lazy legacy enrollment."""
 
+    writer_path_attributes = ("path",)
+
     MAX_NAME_LENGTH = 160
     MAX_BACKUP_SUBDIRECTORY_LENGTH = 120
 
-    def __init__(self, path: Path, *, default_context_id: str) -> None:
+    def __init__(
+        self, path: Path, *, default_context_id: str, writer_lock: WriterLock | None = None
+    ) -> None:
+        self.writer_lock = writer_lock
         self.path = path
         self.default_context_id = default_context_id
         self._lock = threading.RLock()
@@ -176,6 +184,7 @@ class LibraryStore:
             temporary.unlink(missing_ok=True)
             raise
 
+    @writer_transaction
     def _migrate_v1(self, source: str, payload: dict) -> LibraryState:
         """Enroll the existing household data in Erin without touching content stores."""
         now = _now()
@@ -256,6 +265,10 @@ class LibraryStore:
         pending = self.path.with_name("library.migration-1-2.pending.json")
         if not pending.exists():
             return
+        return self._publish_pending_migration(source, pending)
+
+    @writer_transaction
+    def _publish_pending_migration(self, source: str, pending: Path) -> None:
         try:
             receipt = json.loads(pending.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -267,6 +280,24 @@ class LibraryStore:
         self._fsync_directory(self.path.parent)
 
     def _load_or_create(self) -> LibraryState:
+        if not self.path.exists():
+            return self._bootstrap_state()
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return self._load_or_create_state()  # Preserve the store's typed error.
+        if (
+            raw.get("schema_version", 1) == 1
+            or self.path.with_name("library.migration-1-2.pending.json").exists()
+        ):
+            return self._bootstrap_state()  # Re-read/validate under root ownership.
+        return self._load_or_create_state()
+
+    @writer_transaction
+    def _bootstrap_state(self) -> LibraryState:
+        return self._load_or_create_state()
+
+    def _load_or_create_state(self) -> LibraryState:
         if not self.path.exists():
             state = self._fresh()
             self._write(state)
@@ -327,11 +358,26 @@ class LibraryStore:
                 "refusing to overwrite it with in-memory state"
             )
 
+    @writer_transaction
     def _write(self, state: LibraryState) -> None:
         payload = state.model_dump_json(indent=2) + "\n"
         self._guard_external_change()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            self._write_text_atomic(self.path, payload)
+            write_text_atomic(self.path, payload)
+        except PublicationUncertainError as exc:
+            try:
+                persisted = self._load_or_create_state()
+            except Exception as reload_error:
+                raise LibraryStoreError(
+                    f"cannot reload uncertain library publication at {self.path}: {exc}"
+                ) from reload_error
+            if persisted == state:
+                self._state = persisted
+                self._disk_fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+                return
+            self._state = persisted
+            raise LibraryStoreError(f"cannot persist library at {self.path}: {exc}") from exc
         except OSError as exc:
             raise LibraryStoreError(f"cannot persist library at {self.path}: {exc}") from exc
         self._disk_fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -341,13 +387,33 @@ class LibraryStore:
             self._state.updated_at = _now()
             self._write(self._state)
         except Exception:
-            # Mutation methods update the in-memory Pydantic objects before
-            # reaching this persistence boundary. A compare-and-swap refusal
-            # must roll those updates back as well as preserving the externally
-            # edited file.
-            self._state = self._committed_state.model_copy(deep=True)
+            try:
+                persisted = self._load_or_create_state()
+            except Exception:
+                self._state = self._committed_state.model_copy(deep=True)
+            else:
+                self._state = persisted
+                self._committed_state = persisted.model_copy(deep=True)
+                self._disk_fingerprint = self._fingerprint()
             raise
         self._committed_state = self._state.model_copy(deep=True)
+
+    def reload(self) -> None:
+        with self._lock:
+            if not self.path.exists():
+                raise LibraryStoreError(f"cannot reload missing library at {self.path}")
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise LibraryStoreError(f"cannot reload library at {self.path}: {exc}") from exc
+            if raw.get("schema_version", 1) != 2:
+                raise LibraryStoreError(
+                    "cannot reload a library before current-schema initialization"
+                )
+            state = self._load_or_create_state()
+            self._state = state
+            self._committed_state = state.model_copy(deep=True)
+            self._disk_fingerprint = self._fingerprint()
 
     def snapshot(self) -> LibraryState:
         with self._lock:
@@ -390,6 +456,7 @@ class LibraryStore:
             )
         return cleaned
 
+    @writer_transaction
     def create_workspace(self, name: str) -> tuple[WorkspaceRecord, ProjectRecord]:
         cleaned = self._clean_name(name, label="workspace")
         with self._lock:
@@ -422,6 +489,7 @@ class LibraryStore:
             self._save()
             return workspace.model_copy(deep=True), project.model_copy(deep=True)
 
+    @writer_transaction
     def update_workspace(
         self,
         workspace_id: str,
@@ -497,6 +565,7 @@ class LibraryStore:
         projects.sort(key=lambda item: (item.archived, item.name.casefold(), item.id))
         return projects
 
+    @writer_transaction
     def create_project(self, name: str, *, workspace_id: str | None = None) -> ProjectRecord:
         cleaned = self._clean_name(name)
         with self._lock:
@@ -517,6 +586,7 @@ class LibraryStore:
             self._save()
             return project.model_copy(deep=True)
 
+    @writer_transaction
     def update_project(
         self,
         project_id: str,
@@ -536,6 +606,7 @@ class LibraryStore:
             self._save()
             return project.model_copy(deep=True)
 
+    @writer_transaction
     def sync_legacy_sessions(self, session_ids: list[str]) -> int:
         """Enroll untracked legacy sessions into the default project."""
         added = 0
@@ -555,6 +626,7 @@ class LibraryStore:
                 self._save()
         return added
 
+    @writer_transaction
     def add_conversation(
         self,
         session_id: str,
@@ -581,6 +653,11 @@ class LibraryStore:
             self._save()
             return record.model_copy(deep=True)
 
+    def has_conversation(self, session_id: str) -> bool:
+        self.reload()
+        with self._lock:
+            return session_id in self._state.conversations
+
     def get_conversation(self, session_id: str) -> ConversationLifecycle:
         with self._lock:
             record = self._state.conversations.get(session_id)
@@ -590,6 +667,7 @@ class LibraryStore:
                 )
             return record.model_copy(deep=True)
 
+    @writer_transaction
     def update_conversation(
         self,
         session_id: str,
@@ -616,6 +694,7 @@ class LibraryStore:
             self._save()
             return record.model_copy(deep=True)
 
+    @writer_transaction
     def remove_conversation(self, session_id: str) -> bool:
         with self._lock:
             removed = self._state.conversations.pop(session_id, None)

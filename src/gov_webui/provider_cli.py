@@ -86,6 +86,9 @@ def _delegate_native(argv: Sequence[str], command_model: str | None) -> int:
     if not os.path.isfile(native_path) or not os.access(native_path, os.X_OK):
         raise RuntimeError(f"Codex executable is unavailable at {native_path}")
     timeout = _native_timeout_seconds()
+    from gov_webui.unsupported_writers import mark_configured_command
+
+    mark_configured_command("EXT-05")
     try:
         process = subprocess.Popen(
             [native_path, *_native_arguments(argv, command_model)],
@@ -145,6 +148,9 @@ async def _run_http_provider(model: ConfiguredModel, prompt: str) -> None:
 
 
 async def _run_local_command(model: ConfiguredModel, prompt: str) -> None:
+    from gov_webui.unsupported_writers import mark_configured_command
+
+    mark_configured_command("EXT-05")
     response = await LocalCommandTransport(model).complete(prompt)
     _emit(
         {

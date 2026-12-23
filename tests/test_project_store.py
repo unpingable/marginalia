@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import json
 import threading
 from pathlib import Path
@@ -25,7 +27,9 @@ from gov_webui.project_store import (
 @pytest.fixture()
 def store(tmp_path: Path) -> CodeProjectStore:
     """Fresh store rooted in a temp dir."""
-    return CodeProjectStore(tmp_path / ".governor")
+    return CodeProjectStore(
+        tmp_path / ".governor", writer_lock=generation_writer_lock(tmp_path / ".governor")
+    )
 
 
 # ── Persistence ───────────────────────────────────────────────────────────
@@ -41,11 +45,11 @@ class TestPersistence:
 
     def test_save_and_reload(self, tmp_path: Path) -> None:
         gov_dir = tmp_path / ".governor"
-        s1 = CodeProjectStore(gov_dir)
+        s1 = CodeProjectStore(gov_dir, writer_lock=generation_writer_lock(gov_dir))
         s1.update_intent("build a CLI tool", locked=False)
 
         # Reload from disk
-        s2 = CodeProjectStore(gov_dir)
+        s2 = CodeProjectStore(gov_dir, writer_lock=generation_writer_lock(gov_dir))
         assert s2.get_state()["intent"]["text"] == "build a CLI tool"
 
     def test_atomic_save_produces_json(self, store: CodeProjectStore) -> None:
@@ -70,7 +74,7 @@ class TestPersistence:
         code_dir.mkdir(parents=True)
         (code_dir / "project.json").write_text("{invalid json!!")
 
-        store = CodeProjectStore(gov_dir)
+        store = CodeProjectStore(gov_dir, writer_lock=generation_writer_lock(gov_dir))
         state = store.get_state()
         assert state["intent"]["text"] == ""
 
@@ -160,7 +164,7 @@ class TestContract:
             "updated_at": "2025-01-01T00:00:00+00:00",
         }
         (code_dir / "project.json").write_text(json.dumps(old_state))
-        store = CodeProjectStore(gov_dir)
+        store = CodeProjectStore(gov_dir, writer_lock=generation_writer_lock(gov_dir))
         state = store.get_state()
         assert state["contract"]["description"] == "old contract"
         assert state["contract"]["config"] is None

@@ -3,6 +3,11 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
+from pathlib import Path
+from gov_webui.writer_lock import WriterLock
+
 import hashlib
 import json
 
@@ -18,6 +23,7 @@ def test_legacy_sessions_enroll_in_default_project_without_touching_content(tmp_
     store = LibraryStore(
         tmp_path / "marginalia" / "library.json",
         default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(tmp_path / "marginalia" / "library.json", create=True),
     )
     assert store.sync_legacy_sessions(["legacy"]) == 1
     assert store.sync_legacy_sessions(["legacy"]) == 0
@@ -34,7 +40,11 @@ def test_legacy_sessions_enroll_in_default_project_without_touching_content(tmp_
 
 def test_projects_and_conversation_lifecycle_round_trip(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
-    store = LibraryStore(path, default_context_id="erin-writing")
+    store = LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
     darker = store.create_project("  Elena darker ending  ")
     store.add_conversation(
         "fork-1",
@@ -45,7 +55,11 @@ def test_projects_and_conversation_lifecycle_round_trip(tmp_path):
     store.update_conversation("fork-1", archived=True, pinned=True)
     store.update_project(darker.id, name="Elena alternate", archived=True)
 
-    restarted = LibraryStore(path, default_context_id="erin-writing")
+    restarted = LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
     project = restarted.get_project(darker.id)
     lifecycle = restarted.get_conversation("fork-1")
 
@@ -60,7 +74,11 @@ def test_projects_and_conversation_lifecycle_round_trip(tmp_path):
 
 def test_project_contexts_are_isolated_and_stable(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
-    store = LibraryStore(path, default_context_id="erin-writing")
+    store = LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
     first = store.create_project("First")
     second = store.create_project("Second")
 
@@ -69,7 +87,13 @@ def test_project_contexts_are_isolated_and_stable(tmp_path):
     assert second.context_id.startswith("erin-writing-project-")
     assert len(first.context_id) <= 128
     assert (
-        LibraryStore(path, default_context_id="erin-writing").get_project(first.id).context_id
+        LibraryStore(
+            path,
+            default_context_id="erin-writing",
+            writer_lock=generation_writer_lock(path, create=True),
+        )
+        .get_project(first.id)
+        .context_id
         == first.context_id
     )
 
@@ -115,7 +139,11 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
     original = json.dumps(original_payload, indent=2) + "\n"
     path.write_text(original, encoding="utf-8")
 
-    store = LibraryStore(path, default_context_id="erin-writing")
+    store = LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
     state = store.snapshot()
 
     assert state.schema_version == 2
@@ -134,14 +162,22 @@ def test_schema_one_migrates_everything_into_erin_with_receipt(tmp_path):
 
     pending = path.with_name("library.migration-1-2.pending.json")
     receipt_path.replace(pending)
-    LibraryStore(path, default_context_id="erin-writing")
+    LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
     assert receipt_path.is_file()
     assert not pending.exists()
 
 
 def test_workspaces_are_lightweight_contextual_partitions(tmp_path):
     path = tmp_path / "marginalia" / "library.json"
-    store = LibraryStore(path, default_context_id="erin-writing")
+    store = LibraryStore(
+        path,
+        default_context_id="erin-writing",
+        writer_lock=generation_writer_lock(path, create=True),
+    )
 
     workspace, default_project = store.create_workspace(" James ")
     second_project = store.create_project("Protocol novel", workspace_id=workspace.id)

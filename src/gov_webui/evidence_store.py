@@ -17,6 +17,7 @@ from typing import Any
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from gov_webui.generation_executor import EvidenceReference
+from gov_webui.writer_lock import WriterLock, writer_transaction
 
 
 KEYRING_SCHEMA = "marginalia.evidence-keyring/v1"
@@ -69,7 +70,17 @@ class Keyring:
 class EncryptedEvidenceStore:
     """Worker-written AES-GCM blobs; app reads are explicit and audited."""
 
-    def __init__(self, root: Path, keyring_path: Path, *, retention_days: int = 30) -> None:
+    writer_path_attributes = ("root",)
+
+    def __init__(
+        self,
+        root: Path,
+        keyring_path: Path,
+        *,
+        retention_days: int = 30,
+        writer_lock: WriterLock | None = None,
+    ) -> None:
+        self.writer_lock = writer_lock
         if not 1 <= retention_days <= 3650:
             raise ValueError("evidence retention_days must be between 1 and 3650")
         self.root = root
@@ -78,11 +89,17 @@ class EncryptedEvidenceStore:
         self.blobs = root / "blobs"
         self.audit_path = root / "access.jsonl"
         self.audit_lock_path = root / ".access.lock"
+        if not self.root.is_dir() or not self.blobs.is_dir():
+            self._initialize()
+
+    @writer_transaction
+    def _initialize(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.root, 0o700)
         self.blobs.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.blobs, 0o700)
 
+    @writer_transaction
     def write(
         self,
         response: dict[str, Any],
@@ -141,6 +158,7 @@ class EncryptedEvidenceStore:
             response_digest=response_digest,
         )
 
+    @writer_transaction
     def read(
         self,
         evidence_id: str,
@@ -202,6 +220,7 @@ class EncryptedEvidenceStore:
         self._audit("read", evidence_id, actor, current)
         return value
 
+    @writer_transaction
     def read_reference(self, reference: str, *, actor: str) -> dict[str, Any]:
         parts = reference.split(":", 2)
         if len(parts) != 3 or parts[0] != "evidence":
@@ -213,6 +232,7 @@ class EncryptedEvidenceStore:
             raise EvidenceStoreError("evidence reference key version mismatch")
         return value
 
+    @writer_transaction
     def purge_expired(self, *, now: datetime | None = None) -> list[str]:
         current = _utc(now)
         purged: list[str] = []
@@ -232,6 +252,7 @@ class EncryptedEvidenceStore:
                 ) from exc
         return purged
 
+    @writer_transaction
     def _audit(self, action: str, evidence_id: str, actor: str, now: datetime) -> None:
         if not actor.strip():
             raise EvidenceStoreError("evidence access requires an actor identity")
@@ -285,22 +306,26 @@ class EncryptedEvidenceStore:
             os.close(descriptor)
 
 
-def create_keyring(path: Path, *, key_id: str, key: bytes | None = None) -> None:
+def create_keyring(path: Path, *, key_id: str, key: bytes | None = None, _custody=None) -> None:
     """Create a new keyring once; callers must arrange separate recovery custody."""
     if not key_id.strip():
         raise ValueError("key_id must not be empty")
     material = key or os.urandom(32)
     if len(material) != 32:
         raise ValueError("evidence key must be 32 bytes")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if path.exists():
-        raise FileExistsError(path)
-    payload = {
-        "schema": KEYRING_SCHEMA,
-        "active_key_id": key_id,
-        "keys": {key_id: _b64(material)},
-    }
-    EncryptedEvidenceStore._write_atomic(path, _canonical(payload) + b"\n", mode=0o600)
+    from gov_webui.provisioning_custody import OutputCustody
+
+    with OutputCustody(path.parent, (path,), parent=_custody) as custody:
+        custody.mkdir(path.parent)
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(path)
+        payload = {
+            "schema": KEYRING_SCHEMA,
+            "active_key_id": key_id,
+            "keys": {key_id: _b64(material)},
+        }
+        custody.check()
+        custody.atomic(path, _canonical(payload) + b"\n")
 
 
 def _canonical(value: Any) -> bytes:

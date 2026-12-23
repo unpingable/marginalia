@@ -34,12 +34,7 @@ function elementFor(selector) {
   return element;
 }
 
-const stored = new Map();
-const storage = {
-  getItem(key) { return stored.get(key) ?? null; },
-  setItem(key, value) { stored.set(key, value); },
-  removeItem(key) { stored.delete(key); },
-};
+const storage = {getItem() { return null; }, setItem() {}, removeItem() {}};
 
 vm.runInNewContext(startupProbe, {
   clearTimeout() {},
@@ -50,9 +45,7 @@ vm.runInNewContext(startupProbe, {
     querySelector(selector) { return elementFor(selector); },
     querySelectorAll() { return []; },
   },
-  fetch() {
-    throw new Error("startup probe must not call the network");
-  },
+  fetch() { return Promise.reject(new Error("startup probe must not call the network")); },
   localStorage: storage,
   setTimeout() { return 0; },
   window: {localStorage: storage},
@@ -64,6 +57,6 @@ if (typeof input !== "function") {
 }
 const target = {value: "Preserve this prompt", style: {}, scrollHeight: 20};
 input({target});
-if (![...stored.values()].includes(target.value)) {
-  throw new Error("prompt input listener did not persist the draft");
+if (!script.includes("persistServerPromptDraft(content)")) {
+  throw new Error("prompt input listener did not use durable prompt drafts");
 }

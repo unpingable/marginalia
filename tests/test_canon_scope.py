@@ -18,6 +18,10 @@ author's own canon: has the author said this category is complete?
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
+from gov_webui.writer_lock import WriterLock
+
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,7 +48,11 @@ def anchors(*pairs: tuple[str, str]) -> list[FakeAnchor]:
 
 @pytest.fixture()
 def store(tmp_path: Path) -> CanonReviewStore:
-    return CanonReviewStore(tmp_path / "canon-review.json", project_id="doverton")
+    return CanonReviewStore(
+        tmp_path / "canon-review.json",
+        project_id="doverton",
+        writer_lock=generation_writer_lock(tmp_path / "canon-review.json", create=True),
+    )
 
 
 # =============================================================================

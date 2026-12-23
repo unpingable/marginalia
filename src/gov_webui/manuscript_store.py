@@ -3,9 +3,13 @@
 
 from __future__ import annotations
 
+from gov_webui.durable_io import PublicationUncertainError, write_json_atomic
+from gov_webui.project_state import project_state_lock
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import json
-import os
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -52,14 +56,24 @@ class ManuscriptState(BaseModel):
 class ManuscriptStore:
     """Crash-safe flat node store with explicit hierarchy and sibling order."""
 
+    writer_path_attributes = ("path",)
+
     MAX_TITLE_LENGTH = 240
     ALLOWED_KINDS = {"part", "chapter", "scene"}
     ALLOWED_STATUSES = {"idea", "drafting", "revised", "final"}
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, writer_lock: WriterLock | None = None) -> None:
+        self.writer_lock = writer_lock
         self.path = path
         self._lock = threading.RLock()
         self._state = self._load_or_create()
+
+    @contextmanager
+    def _transaction(self):
+        with project_state_lock(self.path.parent.parent):
+            with self._lock:
+                self._state = self._read_state()
+                yield
 
     @staticmethod
     def _clean_title(title: str) -> str:
@@ -85,47 +99,74 @@ class ManuscriptStore:
     def _fresh(self) -> ManuscriptState:
         return ManuscriptState(updated_at=_now())
 
-    def _load_or_create(self) -> ManuscriptState:
-        if not self.path.exists():
-            state = self._fresh()
-            self._write(state)
-            return state
+    def _read_state(self) -> ManuscriptState:
         try:
             return ManuscriptState.model_validate_json(self.path.read_text(encoding="utf-8"))
         except (OSError, ValidationError, json.JSONDecodeError) as exc:
             raise ManuscriptStoreError(f"cannot load manuscript at {self.path}: {exc}") from exc
 
+    def _load_or_create(self) -> ManuscriptState:
+        if not self.path.exists():
+            return self._bootstrap_state()
+        return self._load_or_create_state()
+
+    @writer_transaction
+    def _bootstrap_state(self) -> ManuscriptState:
+        return self._load_or_create_state()
+
+    def _load_or_create_state(self) -> ManuscriptState:
+        if not self.path.exists():
+            state = self._fresh()
+            self._write(state)
+            return state
+        return self._read_state()
+
+    @writer_transaction
     def _write(self, state: ManuscriptState) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
         try:
-            with temporary.open("w", encoding="utf-8") as handle:
-                handle.write(state.model_dump_json(indent=2) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
+            write_json_atomic(self.path, state.model_dump(mode="json"))
+        except PublicationUncertainError as exc:
+            try:
+                persisted = self._read_state()
+            except ManuscriptStoreError as reload_error:
+                raise ManuscriptStoreError(
+                    f"cannot persist manuscript at {self.path}: {exc}"
+                ) from reload_error
+            if persisted == state:
+                return
+            raise ManuscriptStoreError(f"cannot persist manuscript at {self.path}: {exc}") from exc
         except OSError as exc:
-            temporary.unlink(missing_ok=True)
             raise ManuscriptStoreError(f"cannot persist manuscript at {self.path}: {exc}") from exc
 
-    def _save(self) -> None:
-        self._state.version += 1
-        self._state.updated_at = _now()
-        self._write(self._state)
+    def _save(self, state: ManuscriptState) -> None:
+        state.version += 1
+        state.updated_at = _now()
+        try:
+            self._write(state)
+        except ManuscriptStoreError as error:
+            try:
+                self._state = self._read_state()
+            except ManuscriptStoreError as reload_error:
+                error.add_note(f"manuscript reload also failed: {reload_error}")
+            raise
+        self._state = state
 
-    def _require_parent(self, parent_id: str | None) -> None:
-        if parent_id is not None and parent_id not in self._state.nodes:
+    def _require_parent(self, parent_id: str | None, state: ManuscriptState) -> None:
+        if parent_id is not None and parent_id not in state.nodes:
             raise ManuscriptNodeNotFoundError(f"manuscript parent not found: {parent_id}")
 
-    def _siblings(self, parent_id: str | None) -> list[ManuscriptNode]:
-        siblings = [node for node in self._state.nodes.values() if node.parent_id == parent_id]
+    def _siblings(self, parent_id: str | None, state: ManuscriptState) -> list[ManuscriptNode]:
+        siblings = [node for node in state.nodes.values() if node.parent_id == parent_id]
         siblings.sort(key=lambda node: (node.position, node.created_at, node.id))
         return siblings
 
-    def _renumber(self, parent_id: str | None, ordered_ids: list[str]) -> None:
+    def _renumber(
+        self, parent_id: str | None, ordered_ids: list[str], state: ManuscriptState
+    ) -> None:
         now = _now()
         for position, node_id in enumerate(ordered_ids):
-            node = self._state.nodes[node_id]
+            node = state.nodes[node_id]
             node.parent_id = parent_id
             node.position = position
             node.updated_at = now
@@ -170,6 +211,7 @@ class ManuscriptStore:
                 raise ManuscriptNodeNotFoundError(f"manuscript node not found: {node_id}")
             return node.model_copy(deep=True)
 
+    @writer_transaction
     def create(
         self,
         *,
@@ -179,10 +221,11 @@ class ManuscriptStore:
         artifact_id: str | None = None,
         status: Literal["idea", "drafting", "revised", "final"] = "idea",
     ) -> ManuscriptNode:
-        with self._lock:
+        with self._transaction():
             self._validate_kind(kind)
             self._validate_status(status)
-            self._require_parent(parent_id)
+            state = self._state.model_copy(deep=True)
+            self._require_parent(parent_id, state)
             now = _now()
             node = ManuscriptNode(
                 id=uuid4().hex[:12],
@@ -191,14 +234,15 @@ class ManuscriptStore:
                 parent_id=parent_id,
                 artifact_id=artifact_id,
                 status=status,
-                position=len(self._siblings(parent_id)),
+                position=len(self._siblings(parent_id, state)),
                 created_at=now,
                 updated_at=now,
             )
-            self._state.nodes[node.id] = node
-            self._save()
+            state.nodes[node.id] = node
+            self._save(state)
             return node.model_copy(deep=True)
 
+    @writer_transaction
     def update(
         self,
         node_id: str,
@@ -208,8 +252,9 @@ class ManuscriptStore:
         set_artifact: bool = False,
         status: Literal["idea", "drafting", "revised", "final"] | None = None,
     ) -> ManuscriptNode:
-        with self._lock:
-            node = self._state.nodes.get(node_id)
+        with self._transaction():
+            state = self._state.model_copy(deep=True)
+            node = state.nodes.get(node_id)
             if node is None:
                 raise ManuscriptNodeNotFoundError(f"manuscript node not found: {node_id}")
             if title is not None:
@@ -220,9 +265,10 @@ class ManuscriptStore:
                 self._validate_status(status)
                 node.status = status
             node.updated_at = _now()
-            self._save()
+            self._save(state)
             return node.model_copy(deep=True)
 
+    @writer_transaction
     def move(
         self,
         node_id: str,
@@ -230,37 +276,46 @@ class ManuscriptStore:
         parent_id: str | None,
         position: int,
     ) -> ManuscriptNode:
-        with self._lock:
-            node = self._state.nodes.get(node_id)
+        with self._transaction():
+            state = self._state.model_copy(deep=True)
+            node = state.nodes.get(node_id)
             if node is None:
                 raise ManuscriptNodeNotFoundError(f"manuscript node not found: {node_id}")
-            self._require_parent(parent_id)
+            self._require_parent(parent_id, state)
             if parent_id == node_id:
                 raise ValueError("a manuscript node cannot contain itself")
             ancestor = parent_id
             while ancestor is not None:
                 if ancestor == node_id:
                     raise ValueError("a manuscript node cannot move inside its descendant")
-                ancestor = self._state.nodes[ancestor].parent_id
+                ancestor = state.nodes[ancestor].parent_id
 
             old_parent = node.parent_id
-            old_ids = [item.id for item in self._siblings(old_parent) if item.id != node_id]
-            self._renumber(old_parent, old_ids)
-            target_ids = [item.id for item in self._siblings(parent_id) if item.id != node_id]
+            old_ids = [item.id for item in self._siblings(old_parent, state) if item.id != node_id]
+            self._renumber(old_parent, old_ids, state)
+            target_ids = [
+                item.id for item in self._siblings(parent_id, state) if item.id != node_id
+            ]
             insertion = max(0, min(position, len(target_ids)))
             target_ids.insert(insertion, node_id)
-            self._renumber(parent_id, target_ids)
-            self._save()
-            return self._state.nodes[node_id].model_copy(deep=True)
+            self._renumber(parent_id, target_ids, state)
+            self._save(state)
+            return state.nodes[node_id].model_copy(deep=True)
 
+    @writer_transaction
     def delete(self, node_id: str) -> bool:
-        with self._lock:
-            if node_id not in self._state.nodes:
+        with self._transaction():
+            state = self._state.model_copy(deep=True)
+            if node_id not in state.nodes:
                 return False
-            if any(node.parent_id == node_id for node in self._state.nodes.values()):
+            if any(node.parent_id == node_id for node in state.nodes.values()):
                 raise ValueError("move or delete child nodes first")
-            parent_id = self._state.nodes[node_id].parent_id
-            del self._state.nodes[node_id]
-            self._renumber(parent_id, [item.id for item in self._siblings(parent_id)])
-            self._save()
+            parent_id = state.nodes[node_id].parent_id
+            del state.nodes[node_id]
+            self._renumber(
+                parent_id,
+                [item.id for item in self._siblings(parent_id, state)],
+                state,
+            )
+            self._save(state)
             return True

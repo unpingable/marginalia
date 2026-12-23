@@ -1,0 +1,6 @@
+[
+  {"name":"open_category","source":"Rin and Ada are two observed weather readers. Other weather readers may exist.","section":"observed_facts","text":"Rin and Ada are observed weather readers; the category is not exhaustive.","confidence":"established"},
+  {"name":"conflict","source":"Rin says the clock stopped at noon. Ada says it ran until dusk. Neither account has been confirmed.","section":"uncertainties","text":"The clock's stopping time is conflicting: Rin says noon and Ada says dusk.","confidence":"conflicting"},
+  {"name":"inference","source":"Ada sees a damp coat and guesses Rin went outside. Rin's route is unknown.","section":"character_state","text":"Ada infers that Rin went outside from a damp coat; Rin's route is unknown.","confidence":"inferred"},
+  {"name":"scoped_rule","source":"In the northern room only, the brass clock loses one minute each hour. No rule is stated for other clocks or rooms.","section":"observed_facts","text":"The northern room's brass clock loses one minute each hour; other clocks are unspecified.","confidence":"established"}
+]

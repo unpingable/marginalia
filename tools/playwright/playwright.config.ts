@@ -5,13 +5,17 @@ const projectRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig({
   testDir: '.',
+  testIgnore: '**/service/**',
   timeout: 15_000,
   fullyParallel: false,
   retries: 0,
   reporter: [['list']],
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: 'firefox', use: { browserName: 'firefox' } },
+  ],
   use: {
     baseURL: 'http://127.0.0.1:18765',
-    browserName: 'chromium',
     trace: 'retain-on-failure',
   },
   webServer: {

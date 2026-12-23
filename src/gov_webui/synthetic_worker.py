@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import argparse
 import asyncio
 import json
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
+from gov_webui.writer_lock import WriterLock, WriterLockRequired
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,8 @@ def _failure_class(exc: BaseException) -> str:
         # days after a model cleanup.
         if exc.response.status_code == 422:
             return "configuration_error"
+        if exc.response.status_code == 423:
+            return "generation_paused"
         return f"http_{exc.response.status_code}"
     if isinstance(exc, httpx.HTTPError):
         return "transport_error"
@@ -114,7 +119,13 @@ async def probe_once(
             {
                 # A misconfigured probe says nothing about whether the backend is
                 # alive, so it must not read as a liveness failure.
-                "result": "MISCONFIGURED" if failure_class == "configuration_error" else "FAIL",
+                "result": (
+                    "MISCONFIGURED"
+                    if failure_class == "configuration_error"
+                    else "PAUSED"
+                    if failure_class == "generation_paused"
+                    else "FAIL"
+                ),
                 "failure_class": failure_class,
                 "error": str(exc)[:500],
             }
@@ -123,14 +134,27 @@ async def probe_once(
     return record
 
 
-def _append_record(path: Path, record: dict[str, Any]) -> None:
+def _append_record(
+    path: Path, record: dict[str, Any], *, writer_lock: WriterLock | None = None
+) -> None:
+    from gov_webui.writer_placement import validate_captured_lock
+
+    validate_captured_lock(path, writer_lock)
+    if writer_lock is None:
+        raise WriterLockRequired("synthetic append requires writer_lock")
+    with writer_lock.shared():
+        _append_record_locked(path, record)
+    print(json.dumps(record, sort_keys=True, separators=(",", ":")), flush=True)
+
+
+def _append_record_locked(path: Path, record: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(record, sort_keys=True, separators=(",", ":"))
     with path.open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
         handle.write(line + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-    print(line, flush=True)
 
 
 def _last_attempts(path: Path) -> dict[str, float]:
@@ -145,6 +169,11 @@ def _last_attempts(path: Path) -> dict[str, float]:
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             continue
     return result
+
+
+def _scheduled_marker(now: float) -> str:
+    """Bind a scheduled observation to its own durable logical request."""
+    return f"scheduled-{int(now)}"
 
 
 async def _run_models(models: list[str], *, marker: str, record_path: Path) -> list[dict[str, Any]]:
@@ -162,7 +191,13 @@ async def _run_models(models: list[str], *, marker: str, record_path: Path) -> l
             auth_token=auth_token,
             marker=marker,
         )
-        _append_record(record_path, record)
+        configured_root = Path(os.environ.get("MARGINALIA_DATA_ROOT", "/data"))
+        root = (
+            configured_root
+            if record_path.resolve().is_relative_to(configured_root.resolve())
+            else record_path.parent
+        )
+        _append_record(record_path, record, writer_lock=WriterLock(root, create=True))
         results.append(record)
     return results
 
@@ -205,7 +240,15 @@ def main() -> int:
             spec.model for spec in specs if now - last.get(spec.model, 0.0) >= spec.interval_seconds
         ]
         if due:
-            asyncio.run(_run_models(due, marker="scheduled", record_path=record_path))
+            # Each due observation must authorize fresh exact work. Reusing the
+            # literal marker would only reconcile the first durable request.
+            asyncio.run(
+                _run_models(
+                    due,
+                    marker=_scheduled_marker(now),
+                    record_path=record_path,
+                )
+            )
         time.sleep(poll_seconds)
 
 

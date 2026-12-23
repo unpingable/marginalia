@@ -4,29 +4,138 @@
 from __future__ import annotations
 
 import hashlib
+import fcntl
 import json
+import math
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
+import time
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
-from gov_webui.session_store import ChatSession
+from gov_webui.session_store import ChatSession, SessionStore
 
 from gov_webui.artifact_store import ArtifactStore
+from gov_webui.canon_promotion import CanonPromotionStore
 from gov_webui.context_summary import ContextSummaryStore
 from gov_webui.canon_review_store import CanonReviewStore
 from gov_webui.creative_project import CreativeProjectStore
+from gov_webui.generation_executor import ExecutorAttemptStore
+from gov_webui.generation_store import GenerationStore
+from gov_webui.prompt_draft_store import PromptDraftStore
 from gov_webui.library_store import LibraryState, LibraryStore
 from gov_webui.manuscript_store import ManuscriptStore
 from gov_webui.snapshot_store import ProjectSnapshotStore
+from gov_webui.native_writer import native_verification_ready
+from gov_webui.state_layout import application_root, contexts_root, shared_root
+from gov_webui.unsupported_writers import unsupported_writer_ids
+from gov_webui.writer_continuity import create_registry
+from gov_webui.writer_lock import WriterLock, WriterLockRequired
 
 
 class BackupError(RuntimeError):
     """A backup could not be created, verified, or restored safely."""
+
+
+CAPTURE_PROTOCOL_BLOCKER = "CAPTURE-PROTOCOL-10"
+
+
+def backup_coordination_status(data_root: Path) -> dict[str, Any]:
+    """Describe current-root writer policy, not proof of semantic restore success."""
+    root = Path(data_root)
+    blockers: set[str] = set()
+    lock_path = application_root(root) / "writer.lock"
+    try:
+        metadata = lock_path.lstat()
+    except FileNotFoundError:
+        blockers.add("WRITER-PROTOCOL-INIT")
+    else:
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_uid != os.geteuid()
+            or stat.S_IMODE(metadata.st_mode) != 0o600
+            or metadata.st_nlink != 1
+        ):
+            blockers.add("WRITER-PROTOCOL-INIT")
+    try:
+        blockers.update(unsupported_writer_ids(root))
+    except (OSError, ValueError, WriterLockRequired):
+        blockers.add("UNSUPPORTED-WRITERS-REGISTRY")
+    if not native_verification_ready(root):
+        blockers.add("NATIVE-01")
+    ordered = sorted(blockers)
+    return {
+        "verified": False,
+        "integrity_verified": True,
+        "unsupported_writers": ordered,
+        "capture_protocol_ready": not ordered,
+        "capture_protocol_blockers": ordered,
+    }
+
+
+def _verification_policy(data_root: Path) -> dict[str, Any]:
+    """Checksum integrity does not establish a coordinated capture boundary."""
+    return backup_coordination_status(data_root)
+
+
+class CommandLogLockTimeout(BackupError):
+    """Command transcript custody could not be acquired within its bound."""
+
+
+@contextmanager
+def command_log_capture_lock(
+    commands_dir: Path, *, exclusive: bool = False, timeout_seconds: float = 2.0
+) -> Iterator[None]:
+    """Coordinate capture with publication/pruning of one dispatch's transcripts.
+
+    The stable directory inode is the lock identity, so a read-only backup mount
+    needs no new writable lock file. Writers hold this only around transcript
+    publication/pruning, never while a command or provider is executing.
+    """
+    if not math.isfinite(timeout_seconds) or timeout_seconds < 0:
+        raise ValueError("command log lock timeout must be finite and nonnegative")
+    descriptor = os.open(commands_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    acquired = False
+    try:
+        identity = os.fstat(descriptor)
+
+        def check_identity() -> None:
+            current = commands_dir.stat()
+            if (identity.st_dev, identity.st_ino) != (current.st_dev, current.st_ino):
+                raise BackupError(
+                    f"command transcript directory changed during capture: {commands_dir}"
+                )
+
+        check_identity()
+        deadline = time.monotonic() + timeout_seconds
+        operation = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        while True:
+            try:
+                fcntl.flock(descriptor, operation | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise CommandLogLockTimeout(
+                        f"command transcript capture is busy: {commands_dir}"
+                    ) from None
+                time.sleep(min(0.01, remaining))
+        check_identity()
+        try:
+            yield
+        finally:
+            check_identity()
+    finally:
+        if acquired:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
 
 
 def _digest(content: bytes) -> str:
@@ -55,7 +164,7 @@ class WorkspaceBackupManager:
 
     @property
     def library_path(self) -> Path:
-        return self.data_root / "marginalia" / "library.json"
+        return shared_root(self.data_root) / "library.json"
 
     def _library(self) -> LibraryStore:
         return LibraryStore(
@@ -93,30 +202,46 @@ class WorkspaceBackupManager:
 
     @staticmethod
     def _sqlite_snapshot(path: Path) -> bytes:
-        """Return a coherent SQLite backup without copying a live WAL piecemeal."""
-        descriptor, temporary_name = tempfile.mkstemp(suffix=".sqlite")
-        os.close(descriptor)
-        temporary = Path(temporary_name)
-        source: sqlite3.Connection | None = None
-        destination: sqlite3.Connection | None = None
-        try:
-            source = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
-            destination = sqlite3.connect(temporary)
-            source.backup(destination)
-            integrity = destination.execute("PRAGMA integrity_check").fetchone()
-            if integrity is None or integrity[0] != "ok":
-                raise BackupError(f"SQLite snapshot failed integrity check: {path}")
-            destination.close()
-            destination = None
-            return temporary.read_bytes()
-        except sqlite3.Error as exc:
-            raise BackupError(f"cannot snapshot SQLite source {path}: {exc}") from exc
-        finally:
-            if destination is not None:
-                destination.close()
-            if source is not None:
-                source.close()
-            temporary.unlink(missing_ok=True)
+        """Return a coherent SQLite backup without copying a live WAL piecemeal.
+
+        The backup container mounts the data root read-only, and a WAL-mode
+        database cannot be opened even read-only without creating its ``-shm``
+        recovery file beside the source. Stage the database and any WAL
+        sidecars onto a writable filesystem first. WAL recovery validates the
+        frame checksum chain, so a staged copy torn mid-read degrades to a
+        consistent prefix rather than corrupt data, and the destination
+        integrity check remains the final gate.
+        """
+        with tempfile.TemporaryDirectory() as staging_name:
+            staging = Path(staging_name)
+            staged = staging / path.name
+            staged.write_bytes(WorkspaceBackupManager._read_stable(path))
+            for suffix in ("-wal", "-shm"):
+                sidecar = path.with_name(path.name + suffix)
+                if sidecar.is_file():
+                    (staging / sidecar.name).write_bytes(
+                        WorkspaceBackupManager._read_stable(sidecar)
+                    )
+            destination = staging / f"{path.name}.snapshot"
+            source: sqlite3.Connection | None = None
+            target: sqlite3.Connection | None = None
+            try:
+                source = sqlite3.connect(staged, timeout=10)
+                target = sqlite3.connect(destination)
+                source.backup(target)
+                integrity = target.execute("PRAGMA integrity_check").fetchone()
+                if integrity is None or integrity[0] != "ok":
+                    raise BackupError(f"SQLite snapshot failed integrity check: {path}")
+                target.close()
+                target = None
+                return destination.read_bytes()
+            except sqlite3.Error as exc:
+                raise BackupError(f"cannot snapshot SQLite source {path}: {exc}") from exc
+            finally:
+                if target is not None:
+                    target.close()
+                if source is not None:
+                    source.close()
 
     @classmethod
     def _read_context_file(cls, path: Path) -> bytes | None:
@@ -159,18 +284,45 @@ class WorkspaceBackupManager:
         library_bytes, context_ids = self._workspace_library_bytes(workspace_id)
         entries: dict[str, bytes] = {"payload/library.json": library_bytes}
 
-        context_base = self.data_root / ".governor"
+        context_base = contexts_root(self.data_root)
         for context_id in context_ids:
             root = context_base / context_id
             if not root.exists():
                 continue
-            for path in sorted(item for item in root.rglob("*") if item.is_file()):
+            ordinary_files: list[Path] = []
+            command_directories: list[Path] = []
+            # Do not enumerate prunable children before taking their inode lock.
+            # Other files retain the existing stable-read/fail-closed behavior.
+            for directory_name, directories, filenames in os.walk(root):
+                directory = Path(directory_name)
+                parts = directory.relative_to(root).parts
+                if (
+                    len(parts) == 5
+                    and parts[:2] == ("marginalia", "governed-generations")
+                    and parts[2].startswith("gen_")
+                    and parts[3] == "dispatches"
+                    and parts[4].startswith("dsp_")
+                    and "commands" in directories
+                ):
+                    command_directories.append(directory / "commands")
+                    directories.remove("commands")
+                ordinary_files.extend(
+                    path for name in filenames if (path := directory / name).is_file()
+                )
+            for path in sorted(ordinary_files):
                 relative = path.relative_to(root).as_posix()
                 content = self._read_context_file(path)
                 if content is not None:
                     entries[f"payload/contexts/{context_id}/{relative}"] = content
+            for directory in sorted(command_directories):
+                with command_log_capture_lock(directory):
+                    for path in sorted(item for item in directory.rglob("*") if item.is_file()):
+                        relative = path.relative_to(root).as_posix()
+                        content = self._read_context_file(path)
+                        if content is not None:
+                            entries[f"payload/contexts/{context_id}/{relative}"] = content
 
-        snapshots_root = self.data_root / "marginalia" / "snapshots"
+        snapshots_root = shared_root(self.data_root) / "snapshots"
         state = LibraryState.model_validate_json(library_bytes)
         for project_id in state.projects:
             root = snapshots_root / project_id
@@ -180,13 +332,33 @@ class WorkspaceBackupManager:
                 relative = path.relative_to(root).as_posix()
                 entries[f"payload/snapshots/{project_id}/{relative}"] = self._read_stable(path)
 
-        marginalia_root = self.data_root / "marginalia"
+        marginalia_root = shared_root(self.data_root)
         operational_paths = [
             *marginalia_root.glob("library.migration-*.json"),
             *marginalia_root.glob("library.pre-schema-*.json"),
         ]
         for path in sorted(item for item in operational_paths if item.is_file()):
             entries[f"payload/operations/{path.name}"] = self._read_stable(path)
+
+        refusal_registry = application_root(self.data_root) / "unsupported-writers.json"
+        if refusal_registry.exists():
+            if refusal_registry.is_symlink() or not refusal_registry.is_file():
+                raise BackupError("unsupported-writer registry is not a regular file")
+            entries["payload/operations/unsupported-writers.json"] = self._read_stable(
+                refusal_registry
+            )
+        native_intents = application_root(self.data_root) / "native-writer-intents"
+        if native_intents.exists():
+            if native_intents.is_symlink() or not native_intents.is_dir():
+                raise BackupError("native intent namespace is not a regular directory")
+            for path in sorted(native_intents.rglob("*")):
+                if path.is_symlink():
+                    raise BackupError(f"native intent path is a symlink: {path}")
+                if path.is_file():
+                    relative = path.relative_to(native_intents).as_posix()
+                    entries[f"payload/operations/native-writer-intents/{relative}"] = (
+                        self._read_stable(path)
+                    )
 
         for shared_name in ("evidence", "receipts"):
             root = context_base / shared_name
@@ -203,15 +375,17 @@ class WorkspaceBackupManager:
         *,
         now: datetime | None = None,
     ) -> dict[str, Any]:
-        library = self._library()
-        workspace = library.get_workspace(workspace_id)
         destination_status = self.backup_root_status()
         if self.require_remote and not destination_status["remote"]:
             raise BackupError(
                 "backup destination must be a remote filesystem, but /backups "
                 f"is {destination_status.get('filesystem_type') or 'unknown'}"
             )
-        entries = self._collect(workspace.id)
+        with WriterLock(self.data_root, create=False).exclusive():
+            library = self._library()
+            workspace = library.get_workspace(workspace_id)
+            entries = self._collect(workspace.id)
+            destination_dir = self.workspace_directory(workspace.id)
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise BackupError("backup timestamp must be timezone-aware")
@@ -219,7 +393,6 @@ class WorkspaceBackupManager:
         created_at = current.isoformat()
         stamp = current.strftime("%Y%m%dT%H%M%S%fZ")
         filename = f"marginalia-{workspace.id}-{stamp}.zip"
-        destination_dir = self.workspace_directory(workspace.id)
         try:
             destination_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -264,13 +437,14 @@ class WorkspaceBackupManager:
                 checksum,
                 f"{archive_hash}  {destination.name}\n",
             )
-            self.verify(destination)
+            verification = self.verify(destination)
         except (OSError, zipfile.BadZipFile, BackupError) as exc:
             temporary.unlink(missing_ok=True)
             destination.unlink(missing_ok=True)
             destination.with_suffix(destination.suffix + ".sha256").unlink(missing_ok=True)
             raise BackupError(f"cannot create verified backup: {exc}") from exc
-        self._enforce_retention(workspace.id, workspace.backup_retention_count)
+        if verification["verified"]:
+            self._enforce_retention(workspace.id, workspace.backup_retention_count)
         return {
             "workspace_id": workspace.id,
             "path": str(destination),
@@ -279,7 +453,7 @@ class WorkspaceBackupManager:
             "created_at": created_at,
             "file_count": len(entries),
             "size": destination.stat().st_size,
-            "verified": True,
+            **verification,
         }
 
     @staticmethod
@@ -333,7 +507,7 @@ class WorkspaceBackupManager:
             raise BackupError(f"backup not found: {filename}")
         return path
 
-    def verify(self, path: Path) -> dict[str, Any]:
+    def _verify_checksum(self, path: Path) -> dict[str, Any]:
         try:
             checksum_path = path.with_suffix(path.suffix + ".sha256")
             outer_checksum_verified = False
@@ -365,7 +539,7 @@ class WorkspaceBackupManager:
         except (OSError, zipfile.BadZipFile, json.JSONDecodeError, ValueError) as exc:
             raise BackupError(f"backup verification failed: {exc}") from exc
         return {
-            "verified": True,
+            **_verification_policy(self.data_root),
             "path": str(path),
             "schema": manifest["schema"],
             "workspace_id": library.default_workspace_id,
@@ -375,6 +549,9 @@ class WorkspaceBackupManager:
             "outer_checksum_verified": outer_checksum_verified,
         }
 
+    def verify(self, path: Path) -> dict[str, Any]:
+        return self.restore_test(path)
+
     @staticmethod
     def _restore_member_path(target: Path, name: str) -> Path | None:
         pure = PurePosixPath(name)
@@ -382,20 +559,24 @@ class WorkspaceBackupManager:
         if parts[:1] != ("payload",):
             return None
         if parts[1:] == ("library.json",):
-            return target / "marginalia" / "library.json"
+            return shared_root(target) / "library.json"
         if parts[1:2] == ("contexts",) and len(parts) >= 4:
-            return target / ".governor" / Path(*parts[2:])
+            return contexts_root(target) / Path(*parts[2:])
         if parts[1:2] == ("snapshots",) and len(parts) >= 4:
-            return target / "marginalia" / "snapshots" / Path(*parts[2:])
+            return shared_root(target) / "snapshots" / Path(*parts[2:])
+        if parts[1:] == ("operations", "unsupported-writers.json"):
+            return application_root(target) / "unsupported-writers.json"
+        if parts[1:3] == ("operations", "native-writer-intents") and len(parts) >= 4:
+            return application_root(target) / "native-writer-intents" / Path(*parts[3:])
         if parts[1:2] == ("operations",) and len(parts) == 3:
-            return target / "marginalia" / parts[2]
+            return shared_root(target) / parts[2]
         if parts[1:2] == ("shared",) and len(parts) >= 4:
-            return target / ".governor" / Path(*parts[2:])
+            return contexts_root(target) / Path(*parts[2:])
         return None
 
     def restore(self, path: Path, *, target_data_root: Path) -> dict[str, Any]:
         """Restore into an empty target only; never overwrite an existing service."""
-        verification = self.verify(path)
+        verification = self._verify_checksum(path)
         target = target_data_root.resolve()
         if target.exists() and any(target.iterdir()):
             raise BackupError(f"restore target must be empty: {target}")
@@ -408,6 +589,11 @@ class WorkspaceBackupManager:
                         continue
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_bytes(archive.read(name))
+                    if (
+                        destination.name == "unsupported-writers.json"
+                        or "native-writer-intents" in destination.parts
+                    ):
+                        os.chmod(destination, 0o600)
         except (OSError, zipfile.BadZipFile) as exc:
             raise BackupError(f"restore failed: {exc}") from exc
         return {**verification, "restored_to": str(target)}
@@ -425,11 +611,41 @@ class WorkspaceBackupManager:
         with tempfile.TemporaryDirectory(prefix="marginalia-restore-test-") as directory:
             target = Path(directory)
             result = self.restore(path, target_data_root=target)
+            writer_lock = WriterLock(target, create=True)
+            with writer_lock.shared():
+                pass
             library = LibraryStore(
-                target / "marginalia" / "library.json",
+                shared_root(target) / "library.json",
                 default_context_id=self.default_context_id,
+                writer_lock=writer_lock,
             )
             state = library.snapshot()
+            canon_promotions_reconciled = 0
+            session_deletions_reconciled = 0
+            for project in state.projects.values():
+                context_root = contexts_root(target) / project.context_id
+                journal_path = context_root / "marginalia" / "canon-promotions.json"
+                if journal_path.exists():
+                    intents = json.loads(journal_path.read_text(encoding="utf-8")).get(
+                        "intents", {}
+                    )
+                    if intents:
+                        review_store = CanonReviewStore(
+                            context_root / "marginalia" / "canon-review.json",
+                            project_id=project.id,
+                            writer_lock=writer_lock,
+                        )
+                        CanonPromotionStore(context_root, review_store, writer_lock).reconcile()
+                        canon_promotions_reconciled += len(intents)
+                deleted_dir = context_root / "sessions" / ".deleted"
+                if deleted_dir.exists():
+                    tombstones = list(deleted_dir.glob("*.json"))
+                    if tombstones:
+                        SessionStore(
+                            context_root / "sessions", writer_lock=writer_lock
+                        ).reconcile_deletions(library.has_conversation)
+                        session_deletions_reconciled += len(tombstones)
+
             messages = 0
             sessions = 0
             loaded_session_ids: set[str] = set()
@@ -438,11 +654,26 @@ class WorkspaceBackupManager:
             canon_reviews = 0
             snapshots = 0
             for project in state.projects.values():
-                context_root = target / ".governor" / project.context_id
+                context_root = contexts_root(target) / project.context_id
+                if not context_root.is_dir() and any(
+                    record.project_id == project.id for record in state.conversations.values()
+                ):
+                    raise BackupError(f"project context directory is missing: {context_root}")
                 sessions_dir = context_root / "sessions"
+                session_store = SessionStore(sessions_dir, writer_lock=writer_lock)
                 project_sessions: dict[str, ChatSession] = {}
                 for session_path in sessions_dir.glob("*.json"):
                     session = ChatSession.from_dict(json.loads(session_path.read_text()))
+                    if session.context_id != project.context_id:
+                        raise BackupError(f"session project context mismatch: {session.id}")
+                    if session_path != session_store._session_path(session.id):
+                        raise BackupError(
+                            f"session filename does not match its identity: {session.id}"
+                        )
+                    if session.id in loaded_session_ids:
+                        raise BackupError(f"duplicate session identity: {session.id}")
+                    if session_store.get(session.id) is None:
+                        raise BackupError(f"session cannot be reopened: {session.id}")
                     project_sessions[session.id] = session
                     sessions += 1
                     messages += len(session.messages)
@@ -452,18 +683,34 @@ class WorkspaceBackupManager:
                 )
                 artifact_ids: set[str] = set()
                 if artifact_index.exists():
-                    artifact_store = ArtifactStore(context_root / ".governor")
+                    artifact_store = ArtifactStore(
+                        context_root / ".governor", writer_lock=writer_lock
+                    )
                     summaries, _ = artifact_store.list_all()
                     artifacts += len(summaries)
                     for summary in summaries:
                         meta, _, _ = artifact_store.get(summary.id)
                         artifact_ids.add(meta.id)
+                        versions = {version.version for version in meta.versions}
                         for version in meta.versions:
-                            artifact_store.get_version(meta.id, version.version)
-                        artifact_store.get_working_copy(meta.id)
+                            content = artifact_store.get_version(meta.id, version.version)
+                            digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
+                            if digest != version.content_hash:
+                                raise BackupError(
+                                    f"artifact content hash mismatch: {meta.id} v{version.version}"
+                                )
+                        working_copy, base_version = artifact_store.get_working_copy(meta.id)
+                        if base_version is not None and base_version not in versions:
+                            raise BackupError(
+                                f"working copy base version is missing: {meta.id} v{base_version}"
+                            )
+                        if meta.working_copy_updated_at is not None and working_copy is None:
+                            raise BackupError(f"working copy content is missing: {meta.id}")
                 manuscript_path = context_root / "marginalia" / "manuscript.json"
                 if manuscript_path.exists():
-                    nodes, _ = ManuscriptStore(manuscript_path).list_nodes()
+                    nodes, _ = ManuscriptStore(
+                        manuscript_path, writer_lock=writer_lock
+                    ).list_nodes()
                     manuscript_nodes += len(nodes)
                     missing_artifacts = {
                         node.artifact_id
@@ -477,9 +724,19 @@ class WorkspaceBackupManager:
                         )
                 review_path = context_root / "marginalia" / "canon-review.json"
                 if review_path.exists():
-                    canon_reviews += len(
-                        CanonReviewStore(review_path, project_id=project.id).list(status="all")
-                    )
+                    review_items = CanonReviewStore(
+                        review_path, project_id=project.id, writer_lock=writer_lock
+                    ).list(status="all")
+                    canon_reviews += len(review_items)
+                    registry = create_registry(context_root / ".governor", writer_lock=writer_lock)
+                    for item in review_items:
+                        if item.status == "accepted" and (
+                            not item.promoted_to or registry.get(item.promoted_to) is None
+                        ):
+                            raise BackupError(
+                                f"canon review {item.id} has a missing promoted anchor: "
+                                f"{item.promoted_to}"
+                            )
                 context_store = ContextSummaryStore(context_root)
                 if context_store.policy_path.exists():
                     context_store.policy()
@@ -491,6 +748,7 @@ class WorkspaceBackupManager:
                 project_path = context_root / "marginalia" / "project.json"
                 if project_path.exists():
                     CreativeProjectStore(context_root, project.context_id).get()
+                PromptDraftStore(context_root, project.context_id).validate()
                 snapshot_index = target / "marginalia" / "snapshots" / project.id / "index.json"
                 if snapshot_index.exists():
                     snapshot_store = ProjectSnapshotStore(
@@ -501,6 +759,20 @@ class WorkspaceBackupManager:
                     snapshots += len(project_snapshots)
                     for snapshot in project_snapshots:
                         snapshot_store.get(snapshot.id)
+                for database_path in context_root.rglob("*.sqlite"):
+                    connection = sqlite3.connect(database_path)
+                    try:
+                        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+                        if integrity is None or integrity[0] != "ok":
+                            raise BackupError(
+                                f"restored SQLite integrity check failed: {database_path}"
+                            )
+                    finally:
+                        connection.close()
+                    if database_path.name == "generation.sqlite":
+                        GenerationStore(database_path, writer_lock=writer_lock)
+                    elif database_path.name == "executor-attempts.sqlite":
+                        ExecutorAttemptStore(database_path, writer_lock=writer_lock)
             missing_sessions = set(state.conversations) - loaded_session_ids
             if missing_sessions:
                 raise BackupError(
@@ -508,8 +780,19 @@ class WorkspaceBackupManager:
                 )
             for json_path in target.rglob("*.json"):
                 json.loads(json_path.read_text(encoding="utf-8"))
+            from gov_webui.ops import migration_preflight
+
+            preflight = migration_preflight(
+                data_root=target,
+                default_context_id=self.default_context_id,
+            )
+            if not preflight["ready"]:
+                raise BackupError("restore preflight failed: " + "; ".join(preflight["errors"]))
+            policy = backup_coordination_status(target)
             return {
                 **result,
+                **policy,
+                "verified": policy["capture_protocol_ready"],
                 "restore_tested": True,
                 "workspace_count": len(state.workspaces),
                 "sessions_loaded": sessions,
@@ -518,6 +801,8 @@ class WorkspaceBackupManager:
                 "manuscript_nodes_loaded": manuscript_nodes,
                 "canon_reviews_loaded": canon_reviews,
                 "snapshots_loaded": snapshots,
+                "canon_promotions_reconciled": canon_promotions_reconciled,
+                "session_deletions_reconciled": session_deletions_reconciled,
                 "untracked_session_files": len(loaded_session_ids - set(state.conversations)),
             }
 

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import json
 import os
 from pathlib import Path
@@ -38,9 +40,12 @@ def test_exact_companions_dispatch_once_and_reopen_settled_state(
 ) -> None:
     assert AG_LOOPCTL is not None and DOCKET is not None
     contexts = tmp_path / "contexts"
-    monkeypatch.setenv("GOVERNOR_CONTEXTS_DIR", str(contexts))
+    monkeypatch.setenv("MARGINALIA_CONTEXTS_DIR", str(contexts))
     context = contexts / "ctx"
-    store = GenerationStore(context / "marginalia" / "generation.sqlite")
+    store = GenerationStore(
+        context / "marginalia" / "generation.sqlite",
+        writer_lock=generation_writer_lock(context / "marginalia" / "generation.sqlite"),
+    )
     request = store.create_request(
         client_request_id="companion-process-witness",
         project_id="project",
@@ -90,6 +95,7 @@ def test_exact_companions_dispatch_once_and_reopen_settled_state(
         programs / "executor",
         "import json, sys\n"
         "from pathlib import Path\n"
+        "from writer_fixtures import generation_writer_lock\n"
         "from gov_webui.evidence_store import EncryptedEvidenceStore\n"
         "from gov_webui.generation_executor import ExecutorPlan, GenerationExecutor, "
         "parse_docket_dispatch\n"
@@ -99,13 +105,21 @@ def test_exact_companions_dispatch_once_and_reopen_settled_state(
         " print(plan.identity)\n"
         " raise SystemExit(0)\n"
         "dispatch = parse_docket_dispatch(sys.stdin.buffer.read())\n"
-        "evidence = EncryptedEvidenceStore(plan.evidence_root, plan.evidence_keyring)\n"
-        "runner = GenerationExecutor(plan, provider=lambda payload: "
+        "from gov_webui.native_writer import NativeHandoff\n"
+        "handoff = NativeHandoff.from_environment(plan.identity, plan.request_digest, plan.marginalia_dispatch_id)\n"
+        "evidence = EncryptedEvidenceStore(plan.evidence_root, plan.evidence_keyring, writer_lock=generation_writer_lock(plan.evidence_root))\n"
+        "runner = GenerationExecutor(plan, writer_lock=generation_writer_lock(plan.generation_store), native_handoff=handoff, provider=lambda payload: "
         "{'content': 'qualified fixture response', 'request': payload}, "
         "evidence_writer=evidence.write)\n"
         "outcome = runner.execute(dispatch) if op == 'execute' else runner.reconcile(dispatch)\n"
+        "handoff.finish()\n"
         "print(json.dumps(outcome.to_dict(), sort_keys=True, separators=(',', ':')))\n",
     )
+    providerctl = _executable(programs / "providerctl", "raise SystemExit(0)\n")
+    providerctl_config = programs / "providerctl.toml"
+    providerctl_config.write_text("fixture", encoding="utf-8")
+    model_config = programs / "providers.json"
+    model_config.write_text("{}", encoding="utf-8")
     config = WorkerConfig(
         contexts_root=contexts,
         ag_loopctl=Path(AG_LOOPCTL),
@@ -114,6 +128,9 @@ def test_exact_companions_dispatch_once_and_reopen_settled_state(
         standing_resolver=standing,
         docket_standing_resolver=docket_standing,
         executor=executor,
+        providerctl=providerctl,
+        providerctl_config=providerctl_config,
+        model_config=model_config,
         issuer_key=issuer,
         evidence_keyring=keyring,
     )

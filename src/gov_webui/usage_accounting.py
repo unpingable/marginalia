@@ -19,6 +19,7 @@ corrected (see module history in the campaign notes).
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Literal
 
 
@@ -110,6 +111,8 @@ def _number(source: Any, key: str) -> int | float | None:
     value = source.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     return value
 
 
@@ -145,11 +148,15 @@ def observed_from_normalized_usage(usage: Any) -> ObservedUsage:
     prompt = _tokens(usage, "prompt_tokens")
     completion = _tokens(usage, "completion_tokens")
     total = _tokens(usage, "total_tokens")
+    reasoning = _tokens(usage, "reasoning_tokens")
+    if reasoning is not None and (completion is None or reasoning > completion):
+        reasoning = None
     if not any(value for value in (prompt, completion, total)):
         return ObservedUsage(source="unavailable")
     return ObservedUsage(
         prompt_tokens=prompt,
         completion_tokens=completion,
+        reasoning_tokens=reasoning,
         total_tokens=total,
         source="normalized",
     )
@@ -165,6 +172,7 @@ def message_accounting(
     inference: str | None = None,
     input_cost_per_million_usd: float | None = None,
     output_cost_per_million_usd: float | None = None,
+    execution_identity: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build honest per-message usage and provider-cost presentation data."""
     observed = observed_from_normalized_usage(usage)
@@ -187,12 +195,23 @@ def message_accounting(
             + observed.completion_tokens * output_cost_per_million_usd
         ) / 1_000_000
         cost_note = "Estimated from configured token rates; provider billing remains authoritative."
+    identity = execution_identity or {}
     return {
         "provider_id": provider_id,
         "model_id": model_id,
+        "configured_provider_id": identity.get("configured_provider_id", provider_id),
+        "configured_model_id": identity.get("configured_model_id", model_id),
+        "observed_provider_id": identity.get("observed_provider_id"),
+        "observed_model_id": identity.get("observed_model_id"),
+        "observed_identity_status": identity.get("observed_status", "unavailable"),
         "estimated_prompt_tokens": estimated_prompt_tokens,
         "reported_prompt_tokens": observed.prompt_tokens,
         "reported_completion_tokens": observed.completion_tokens,
+        **(
+            {"reported_reasoning_tokens": observed.reasoning_tokens}
+            if observed.reasoning_tokens is not None
+            else {}
+        ),
         "reported_total_tokens": observed.total_tokens,
         "reported_source": observed.source,
         "cost_status": cost_status,

@@ -10,7 +10,8 @@ demos
 docs
 research
 tests
-tools
+tools/*
+!tools/cache-tokenizers.py
 .env
 docker-compose*.yml
 Makefile

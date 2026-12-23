@@ -24,7 +24,7 @@ def accepted_canon_message(governor_dir: Path | str) -> dict[str, str] | None:
     thing not to write. Both are prohibitions in the registry, and under one
     heading a model has to guess which reading applies to which.
     """
-    from governor.continuity import AnchorType, create_registry
+    from gov_webui.writer_continuity import AnchorType, create_registry
 
     groups: dict[str, list[dict[str, object]]] = {
         "world_facts": [],
@@ -36,7 +36,8 @@ def accepted_canon_message(governor_dir: Path | str) -> dict[str, str] | None:
         AnchorType.CANON: "character_facts",
         AnchorType.PROHIBITION: "must_not_appear",
     }
-    for anchor in create_registry(governor_dir).all():
+    anchors = {anchor.id: anchor for anchor in create_registry(governor_dir).all()}
+    for anchor in anchors.values():
         section = section_of.get(anchor.anchor_type)
         if section is None:
             continue
@@ -45,10 +46,22 @@ def accepted_canon_message(governor_dir: Path | str) -> dict[str, str] | None:
         if patterns and section == "must_not_appear":
             item["forbidden_patterns"] = list(patterns)
         groups[section].append(item)
-    if not any(groups.values()):
-        return None
-
     payload = {name: entries for name, entries in groups.items() if entries}
+    from gov_webui.canon_context import prompt_context
+
+    context = prompt_context(Path(governor_dir).parent, anchors)
+    if not payload and not context:
+        return None
+    explanation = ""
+    if context:
+        payload["author_context"] = context
+        explanation = (
+            "Optional author_context qualifies only its linked entry claims. "
+            "World validity, character knowledge/belief/perception and narrative order are separate. "
+            "Validity starts are inclusive and ends exclusive. Missing ordering is unknown. "
+            "Explicit refinement/classification/supersession links describe author intent; "
+            "they do not delete or rewrite any accepted entry. Ask the author about unresolved conflicts.\n"
+        )
     return {
         "role": "system",
         "content": (
@@ -58,7 +71,8 @@ def accepted_canon_message(governor_dir: Path | str) -> dict[str, str] | None:
             "must_not_appear are things not to write; they are not facts about the world.\n"
             "Apply each entry only as far as it is written. Do not generalise an entry "
             "to subjects, senses, or situations it does not name.\n"
-            "[MARGINALIA_ACCEPTED_CANON_V1]\n"
+            + explanation
+            + "[MARGINALIA_ACCEPTED_CANON_V1]\n"
             + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
             + "\n[/MARGINALIA_ACCEPTED_CANON_V1]"
         ),

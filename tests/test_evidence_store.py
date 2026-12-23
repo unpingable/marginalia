@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,7 +24,12 @@ NOW = datetime(2026, 9, 7, tzinfo=timezone.utc)
 def fixture(tmp_path: Path):
     keyring = tmp_path / "separate-recovery" / "keys.json"
     create_keyring(keyring, key_id="key-2026-09", key=b"k" * 32)
-    return EncryptedEvidenceStore(tmp_path / "live-evidence", keyring, retention_days=2), keyring
+    return EncryptedEvidenceStore(
+        tmp_path / "live-evidence",
+        keyring,
+        retention_days=2,
+        writer_lock=generation_writer_lock(tmp_path / "live-evidence"),
+    ), keyring
 
 
 def test_exact_response_is_encrypted_and_read_is_audited(tmp_path: Path) -> None:
@@ -104,14 +111,14 @@ def test_restore_requires_the_separately_supplied_matching_key(tmp_path: Path) -
     wrong_keyring = tmp_path / "wrong.json"
     create_keyring(wrong_keyring, key_id="key-2026-09", key=b"x" * 32)
     with pytest.raises(EvidenceStoreError, match="authentication"):
-        EncryptedEvidenceStore(restored, wrong_keyring).read(
-            evidence_id, actor="restore-test", now=NOW
-        )
+        EncryptedEvidenceStore(
+            restored, wrong_keyring, writer_lock=generation_writer_lock(restored)
+        ).read(evidence_id, actor="restore-test", now=NOW)
 
     assert (
-        EncryptedEvidenceStore(restored, keyring).read(evidence_id, actor="restore-test", now=NOW)[
-            "content"
-        ]
+        EncryptedEvidenceStore(
+            restored, keyring, writer_lock=generation_writer_lock(restored)
+        ).read(evidence_id, actor="restore-test", now=NOW)["content"]
         == "restorable"
     )
 

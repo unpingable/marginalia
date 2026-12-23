@@ -22,6 +22,11 @@ from gov_webui.model_providers import (
 )
 
 
+@pytest.fixture(autouse=True)
+def local_command_data_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARGINALIA_DATA_ROOT", str(tmp_path / "data"))
+
+
 def _executable(path: Path, body: str) -> Path:
     path.write_text(f"#!/usr/bin/env python3\n{body}", encoding="utf-8")
     path.chmod(0o755)
@@ -66,6 +71,7 @@ def _catalog(
         encoding="utf-8",
     )
     environ = {
+        "MARGINALIA_DATA_ROOT": str(tmp_path / "data"),
         "TEST_COMMAND_PATH": str(executable),
         "TEST_COMMAND_WORKDIR": str(workdir),
     }
@@ -114,6 +120,7 @@ def _claude_catalog(tmp_path: Path, executable: Path, *, with_maintenance: bool 
         encoding="utf-8",
     )
     environ = {
+        "MARGINALIA_DATA_ROOT": str(tmp_path / "data"),
         "TEST_CLAUDE_PATH": str(executable),
         "TEST_CLAUDE_WORKDIR": str(workdir),
     }

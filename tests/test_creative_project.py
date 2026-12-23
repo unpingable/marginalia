@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
+from gov_webui.writer_lock import WriterLock
+
 import json
 import shutil
 from pathlib import Path
@@ -19,7 +23,9 @@ from gov_webui.creative_project import (
 
 def test_project_configuration_survives_store_restart(tmp_path: Path) -> None:
     context_root = tmp_path / "contexts" / "erin-novel"
-    first = CreativeProjectStore(context_root, "erin-novel")
+    first = CreativeProjectStore(
+        context_root, "erin-novel", writer_lock=generation_writer_lock(context_root, create=True)
+    )
     saved = first.update(
         project_brief="A winter-set epistolary ghost story.",
         collaborator_stance="Act as a continuity-conscious developmental collaborator.",
@@ -27,7 +33,9 @@ def test_project_configuration_survives_store_restart(tmp_path: Path) -> None:
         expected_version=1,
     )
 
-    restarted = CreativeProjectStore(context_root, "erin-novel").get()
+    restarted = CreativeProjectStore(
+        context_root, "erin-novel", writer_lock=generation_writer_lock(context_root, create=True)
+    ).get()
 
     assert restarted == saved
     assert restarted.version == 2
@@ -35,8 +43,12 @@ def test_project_configuration_survives_store_restart(tmp_path: Path) -> None:
 
 
 def test_projects_are_isolated_by_context_root_and_identity(tmp_path: Path) -> None:
-    project_a = CreativeProjectStore(tmp_path / "a", "project-a")
-    project_b = CreativeProjectStore(tmp_path / "b", "project-b")
+    project_a = CreativeProjectStore(
+        tmp_path / "a", "project-a", writer_lock=generation_writer_lock(tmp_path / "a", create=True)
+    )
+    project_b = CreativeProjectStore(
+        tmp_path / "b", "project-b", writer_lock=generation_writer_lock(tmp_path / "b", create=True)
+    )
     project_a.update(
         project_brief="Project A: a lunar mystery.",
         collaborator_stance="Co-writer",
@@ -54,7 +66,9 @@ def test_projects_are_isolated_by_context_root_and_identity(tmp_path: Path) -> N
 
 
 def test_copied_project_file_fails_closed_in_another_context(tmp_path: Path) -> None:
-    project_a = CreativeProjectStore(tmp_path / "a", "project-a")
+    project_a = CreativeProjectStore(
+        tmp_path / "a", "project-a", writer_lock=generation_writer_lock(tmp_path / "a", create=True)
+    )
     project_a.update(
         project_brief="A-only direction",
         collaborator_stance="",
@@ -65,11 +79,19 @@ def test_copied_project_file_fails_closed_in_another_context(tmp_path: Path) -> 
     shutil.copyfile(project_a.path, destination / "project.json")
 
     with pytest.raises(CreativeProjectContextMismatch, match="project-a"):
-        CreativeProjectStore(tmp_path / "b", "project-b")
+        CreativeProjectStore(
+            tmp_path / "b",
+            "project-b",
+            writer_lock=generation_writer_lock(tmp_path / "b", create=True),
+        )
 
 
 def test_project_update_rejects_stale_version(tmp_path: Path) -> None:
-    store = CreativeProjectStore(tmp_path / "context", "novel")
+    store = CreativeProjectStore(
+        tmp_path / "context",
+        "novel",
+        writer_lock=generation_writer_lock(tmp_path / "context", create=True),
+    )
     store.update(
         project_brief="First",
         collaborator_stance="",
@@ -88,8 +110,12 @@ def test_project_update_rejects_stale_version(tmp_path: Path) -> None:
 
 def test_second_process_view_reloads_before_version_check(tmp_path: Path) -> None:
     root = tmp_path / "context"
-    first = CreativeProjectStore(root, "novel")
-    second = CreativeProjectStore(root, "novel")
+    first = CreativeProjectStore(
+        root, "novel", writer_lock=generation_writer_lock(root, create=True)
+    )
+    second = CreativeProjectStore(
+        root, "novel", writer_lock=generation_writer_lock(root, create=True)
+    )
     first.update(
         project_brief="First process",
         collaborator_stance="",
@@ -108,7 +134,11 @@ def test_second_process_view_reloads_before_version_check(tmp_path: Path) -> Non
 
 
 def test_prompt_block_contains_only_the_selected_projects_guidance(tmp_path: Path) -> None:
-    store = CreativeProjectStore(tmp_path / "project", "project-a")
+    store = CreativeProjectStore(
+        tmp_path / "project",
+        "project-a",
+        writer_lock=generation_writer_lock(tmp_path / "project", create=True),
+    )
     config = store.update(
         project_brief="The Glass Orchard",
         collaborator_stance="Challenge convenient plot turns.",
@@ -131,5 +161,36 @@ def test_prompt_block_contains_only_the_selected_projects_guidance(tmp_path: Pat
 
 
 def test_empty_project_adds_no_system_message(tmp_path: Path) -> None:
-    config = CreativeProjectStore(tmp_path / "project", "empty").get()
+    config = CreativeProjectStore(
+        tmp_path / "project",
+        "empty",
+        writer_lock=generation_writer_lock(tmp_path / "project", create=True),
+    ).get()
     assert render_project_context(config) is None
+
+
+def test_project_update_reconciles_post_replacement_failure(tmp_path: Path, monkeypatch) -> None:
+    import os
+
+    store = CreativeProjectStore(
+        tmp_path / "project",
+        "project-a",
+        writer_lock=generation_writer_lock(tmp_path / "project", create=True),
+    )
+    real_replace = os.replace
+
+    def fail_after_replace(source, destination):
+        real_replace(source, destination)
+        if Path(destination).name == "project.json":
+            raise OSError("injected post-replacement failure")
+
+    monkeypatch.setattr(os, "replace", fail_after_replace)
+    updated = store.update(
+        project_brief="Committed direction",
+        collaborator_stance="Original stance",
+        voice_style_guidance="Original voice",
+        expected_version=1,
+    )
+
+    assert updated.version == 2
+    assert store.get().project_brief == "Committed direction"

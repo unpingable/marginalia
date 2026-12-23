@@ -9,7 +9,7 @@ Status: passed and evidence copied to the host. See `GATE3A-QUALIFICATION.md`.
 - Marginalia coordination repository: `b381cff46f115f361aaf71f89a1c013ad50e8cff`
 - ag-ng source: `cb85d363e2495a75f78c28fb8ce9b46af1f289c0`
 - Docket source: `c49ad8d0f26fb2a13b9dbafdde84d7abfe1f867b`
-- Ubuntu source image: `/data/git/ag_ng/.campaign-local/gcl-v1/downloads/ubuntu-24.04-server-cloudimg-amd64.img`
+- Ubuntu source image: `/srv/build/ag_ng/campaign-local/gcl-v1/downloads/ubuntu-24.04-server-cloudimg-amd64.img`
 - Ubuntu source image SHA-256: `d0fe84bb5f80853425fa6be28e2c106f30104c3cfe8611933f2e65c9b63f0e30`
 - QEMU executable: `/usr/bin/qemu-system-x86_64`
 - QEMU version: `8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)`
@@ -17,7 +17,7 @@ Status: passed and evidence copied to the host. See `GATE3A-QUALIFICATION.md`.
 
 ## Execution identity and locations
 
-- Host: local KVM host (`jbeck`, member of `kvm`)
+- Host: local KVM host (`user1`, member of `kvm`)
 - Durable systemd unit: `marginalia-gate3a-20260907-001.service`
 - systemd invocation: `529ddcbb87134a2abd971dc1be4fc02b`
 - QEMU main PID at launch: `1916554`

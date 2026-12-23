@@ -18,6 +18,10 @@ interpretation into authority over the author's canon.
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
+from gov_webui.writer_lock import WriterLock
+
 import json
 from pathlib import Path
 
@@ -34,7 +38,11 @@ from gov_webui.canon_review_store import (
 
 @pytest.fixture()
 def store(tmp_path: Path) -> CanonReviewStore:
-    return CanonReviewStore(tmp_path / "canon-review.json", project_id="doverton")
+    return CanonReviewStore(
+        tmp_path / "canon-review.json",
+        project_id="doverton",
+        writer_lock=generation_writer_lock(tmp_path / "canon-review.json", create=True),
+    )
 
 
 # =============================================================================
@@ -266,7 +274,9 @@ def test_existing_records_load_as_author_statements(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    item = CanonReviewStore(path, project_id="doverton").get("cap-1")
+    item = CanonReviewStore(
+        path, project_id="doverton", writer_lock=generation_writer_lock(path, create=True)
+    ).get("cap-1")
     assert item.warrant == "author_statement"
     assert item.mutation_admissible is True
     assert item.target_anchor_id is None

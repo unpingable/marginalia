@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import argparse
 import asyncio
 from pathlib import Path
@@ -63,7 +65,7 @@ async def main() -> None:
     daemon_dir.mkdir(parents=True, exist_ok=True)
 
     state = DaemonState(daemon_dir, mode="fiction")
-    contexts = GovernorContextManager(daemon_dir)
+    contexts = GovernorContextManager(daemon_dir, writer_lock=generation_writer_lock(daemon_dir))
     state._context_manager = contexts
     state._chat_bridge = ChatBridge(
         backend=DeterministicBackend(),

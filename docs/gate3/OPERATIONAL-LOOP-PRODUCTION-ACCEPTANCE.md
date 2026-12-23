@@ -25,7 +25,7 @@ The archive and outer checksum verified. Its isolated restore rehearsal loaded
 session files.
 
 The backup volume remains the NFS v4 export at
-`192.168.69.10:/tank/nfs/marginalia`. Separately recoverable production signing
+`198.51.100.10:/mnt/nfs1/marginalia`. Separately recoverable production signing
 and evidence keys remain outside Git at the owner-only NAS location documented
 in `NAS-KEY-RECOVERY.md`.
 

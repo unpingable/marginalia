@@ -17,6 +17,7 @@ from gov_webui.context_summary import (
     render_summary,
 )
 from gov_webui.session_store import ChatSession, SessionMessage
+from gov_webui.model_providers import ConfiguredModel
 
 
 class TokenCounter(Protocol):
@@ -65,7 +66,7 @@ class BoundedGenerationContext:
 
 
 def as_messages(items: Sequence[SessionMessage]) -> list[dict[str, str]]:
-    return [{"role": item.role, "content": item.content} for item in items]
+    return [item.as_context_message() for item in items]
 
 
 def pair_boundaries(messages: Sequence[SessionMessage]) -> list[int]:
@@ -114,6 +115,10 @@ def choose_summary_prefix(
 def effective_context_policy(
     policy: ContextPolicy,
     context_window_tokens: int | None,
+    *,
+    provider_overhead_tokens: int | None = None,
+    output_reserve_tokens: int | None = None,
+    max_output_tokens: int | None = None,
 ) -> ContextPolicy:
     """Narrow the project budget to what the selected model can actually accept.
 
@@ -125,26 +130,75 @@ def effective_context_policy(
     A model whose window cannot satisfy the project's own floors is rejected as
     too large rather than silently truncated.
     """
-    if context_window_tokens is None:
-        return policy
-    ceiling = context_window_tokens - policy.output_reserve_tokens
-    if ceiling >= policy.target_provider_input_tokens:
-        return policy
     narrowed = policy.model_dump()
-    narrowed["target_provider_input_tokens"] = ceiling
+    if provider_overhead_tokens is not None:
+        narrowed["provider_overhead_tokens"] = provider_overhead_tokens
+    reserve = (
+        output_reserve_tokens if output_reserve_tokens is not None else policy.output_reserve_tokens
+    )
+    # The actual output request may exceed the old project-wide default. Never
+    # admit using a smaller reserve than the capacity sent to the endpoint.
+    narrowed["output_reserve_tokens"] = max(reserve, max_output_tokens or 0)
+    if context_window_tokens is not None:
+        narrowed["target_provider_input_tokens"] = min(
+            policy.target_provider_input_tokens,
+            context_window_tokens - narrowed["output_reserve_tokens"],
+        )
+    if narrowed == policy.model_dump():
+        return policy
     try:
         return ContextPolicy(**narrowed)
     except ValidationError as exc:
         raise ContextTooLarge(
             "the selected model's context window is too small for this project's "
             f"context policy (window={context_window_tokens}, "
-            f"output_reserve={policy.output_reserve_tokens})"
+            f"output_reserve={narrowed['output_reserve_tokens']}, "
+            f"provider_overhead={narrowed['provider_overhead_tokens']})"
         ) from exc
+
+
+def model_context_policy(policy: ContextPolicy, model: ConfiguredModel | None) -> ContextPolicy:
+    """One route's reservations, used by admission and maintenance planning."""
+    if model is None:
+        return effective_context_policy(policy, None)
+    return effective_context_policy(
+        policy,
+        model.context_window_tokens,
+        provider_overhead_tokens=model.provider_overhead_tokens,
+        output_reserve_tokens=model.output_reserve_tokens,
+        max_output_tokens=model.max_output_tokens,
+    )
 
 
 def maintenance_lookahead_tokens(policy: ContextPolicy) -> int:
     """Reserve meaningful growth so maintenance stays ahead of interactive use."""
     return min(12_000, policy.application_tokens // 3)
+
+
+def choose_maintenance_prefix(
+    session: ChatSession,
+    fixed_messages: list[dict[str, str]],
+    policy: ContextPolicy,
+    counter: TokenCounter,
+) -> list[SessionMessage]:
+    """Prefer growth headroom, but never make it a prerequisite for preparation."""
+    try:
+        return choose_summary_prefix(
+            session,
+            fixed_messages,
+            "Continue the story.",
+            policy,
+            counter,
+            additional_reserve_tokens=maintenance_lookahead_tokens(policy),
+        )
+    except ContextTooLarge:
+        return choose_summary_prefix(
+            session,
+            fixed_messages,
+            "Continue the story.",
+            policy,
+            counter,
+        )
 
 
 def build_generation_context(
@@ -219,6 +273,21 @@ def build_generation_context(
         recent = durable[covered:]
         summary_message = render_summary(summary)
         bounded = [*fixed_messages, summary_message, *recent, pending]
+        # Preserve a recent research exchange outside the model-written story summary.
+        for index in range(covered - 1, 0, -1):
+            answer = session.messages[index]
+            if answer.research is None:
+                continue
+            question = session.messages[index - 1]
+            research_memory = [
+                question.as_context_message(),
+                answer.as_context_message(),
+            ]
+            augmented = [*fixed_messages, summary_message, *research_memory, *recent, pending]
+            if counter.count_messages(augmented) <= application_limit:
+                bounded = augmented
+                recent = [*research_memory, *recent]
+            break
         application_tokens = counter.count_messages(bounded)
         if application_tokens <= application_limit:
             components = {

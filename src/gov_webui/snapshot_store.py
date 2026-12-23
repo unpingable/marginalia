@@ -8,6 +8,10 @@ still be read if that context needs manual recovery.
 
 from __future__ import annotations
 
+from gov_webui.durable_io import PublicationUncertainError, write_text_atomic
+from gov_webui.project_state import project_state_lock
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import hashlib
 import json
 import os
@@ -54,9 +58,14 @@ class SnapshotIndex(BaseModel):
 class ProjectSnapshotStore:
     """Crash-safe immutable JSON snapshots for one project."""
 
+    writer_path_attributes = ("root",)
+
     MAX_NAME_LENGTH = 160
 
-    def __init__(self, root: Path, *, project_id: str) -> None:
+    def __init__(
+        self, root: Path, *, project_id: str, writer_lock: WriterLock | None = None
+    ) -> None:
+        self.writer_lock = writer_lock
         self.root = root / project_id
         self.project_id = project_id
         self.index_path = self.root / "index.json"
@@ -80,6 +89,15 @@ class ProjectSnapshotStore:
 
     def _load_or_create(self) -> SnapshotIndex:
         if not self.index_path.exists():
+            return self._bootstrap_state()
+        return self._load_or_create_state()
+
+    @writer_transaction
+    def _bootstrap_state(self) -> SnapshotIndex:
+        return self._load_or_create_state()
+
+    def _load_or_create_state(self) -> SnapshotIndex:
+        if not self.index_path.exists():
             index = self._fresh()
             self._write_index(index)
             return index
@@ -93,23 +111,26 @@ class ProjectSnapshotStore:
     @staticmethod
     def _write_atomic(path: Path, content: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(path.suffix + ".tmp")
-        try:
-            with temporary.open("w", encoding="utf-8") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            raise
+        write_text_atomic(path, content)
 
+    @writer_transaction
     def _write_index(self, index: SnapshotIndex) -> None:
         try:
             self._write_atomic(self.index_path, index.model_dump_json(indent=2) + "\n")
+        except PublicationUncertainError as exc:
+            try:
+                persisted = SnapshotIndex.model_validate_json(self.index_path.read_text())
+            except (OSError, json.JSONDecodeError, ValidationError) as reload_error:
+                raise SnapshotStoreError(
+                    f"cannot reload uncertain snapshot index: {exc}"
+                ) from reload_error
+            if persisted == index:
+                return
+            raise SnapshotStoreError(f"cannot persist snapshot index: {exc}") from exc
         except OSError as exc:
             raise SnapshotStoreError(f"cannot persist snapshot index: {exc}") from exc
 
+    @writer_transaction
     def create(self, *, name: str, payload: dict[str, Any]) -> ProjectSnapshot:
         """Write content before publishing immutable metadata in the index."""
         cleaned = self._clean_name(name)
@@ -127,7 +148,8 @@ class ProjectSnapshotStore:
                 "manuscript_nodes": len(payload.get("manuscript", {}).get("nodes", [])),
             },
         )
-        with self._lock:
+        with project_state_lock(self.root), self._lock:
+            self._index = self._load_or_create_state()
             try:
                 self._write_atomic(self.content_dir / f"{snapshot.id}.json", encoded)
             except OSError as exc:

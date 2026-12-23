@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 from pathlib import Path
 
 import pytest
@@ -23,7 +25,7 @@ from gov_webui.generation_store import GenerationStore
 def request(tmp_path: Path, monkeypatch):
     contexts = tmp_path / "contexts"
     path = contexts / "ctx-a" / "marginalia" / "generation.sqlite"
-    store = GenerationStore(path)
+    store = GenerationStore(path, writer_lock=generation_writer_lock(path))
     created = store.create_request(
         client_request_id="client-1",
         project_id="project-a",
@@ -37,7 +39,7 @@ def request(tmp_path: Path, monkeypatch):
     ).request
     store.set_dispatch_enabled("project-a", True)
     store.reserve_dispatch(created.id)
-    monkeypatch.setenv("GOVERNOR_CONTEXTS_DIR", str(contexts))
+    monkeypatch.setenv("MARGINALIA_CONTEXTS_DIR", str(contexts))
     return created
 
 

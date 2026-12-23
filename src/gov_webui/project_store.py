@@ -18,6 +18,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -207,12 +209,17 @@ class CodeProjectStore:
         allowed_extensions: Set of allowed file extensions (default CODE_EXTENSIONS).
     """
 
+    writer_path_attributes = ("_dir",)
+
     def __init__(
         self,
         governor_dir: Path,
         subdir: str = "code",
         allowed_extensions: set[str] | None = None,
+        *,
+        writer_lock: WriterLock | None = None,
     ) -> None:
+        self.writer_lock = writer_lock
         self._dir = governor_dir / subdir
         self._project_path = self._dir / "project.json"
         self._workspace = self._dir / "workspace"
@@ -234,6 +241,7 @@ class CodeProjectStore:
         now = datetime.now(timezone.utc).isoformat()
         return ProjectState(version=1, created_at=now, updated_at=now)
 
+    @writer_transaction
     def _save(self) -> None:
         """Atomic save: write tmp then os.replace."""
         self._state.version += 1
@@ -253,6 +261,7 @@ class CodeProjectStore:
 
     # -- Intent -------------------------------------------------------------
 
+    @writer_transaction
     def update_intent(
         self,
         text: str,
@@ -267,6 +276,7 @@ class CodeProjectStore:
 
     # -- Contract -----------------------------------------------------------
 
+    @writer_transaction
     def update_contract(
         self,
         contract: Contract,
@@ -280,6 +290,7 @@ class CodeProjectStore:
 
     # -- Plan phases --------------------------------------------------------
 
+    @writer_transaction
     def add_phase(self, name: str) -> Phase:
         with self._lock:
             phase = Phase(name=name)
@@ -287,6 +298,7 @@ class CodeProjectStore:
             self._save()
             return phase
 
+    @writer_transaction
     def update_phase(
         self,
         idx: int,
@@ -306,6 +318,7 @@ class CodeProjectStore:
 
     # -- Plan items ---------------------------------------------------------
 
+    @writer_transaction
     def add_plan_item(self, phase_idx: int, text: str) -> PlanItem:
         with self._lock:
             phases = self._state.plan.phases
@@ -327,6 +340,7 @@ class CodeProjectStore:
                     return pi, ii, item
         raise ValueError(f"Plan item '{item_id}' not found")
 
+    @writer_transaction
     def update_item_status(
         self,
         item_id: str,
@@ -386,6 +400,7 @@ class CodeProjectStore:
             return prev_path.read_text()
         return None
 
+    @writer_transaction
     def put_file(
         self,
         path: str,

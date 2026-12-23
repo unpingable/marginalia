@@ -7,12 +7,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
 
+from gov_webui.usage_observations import validated_observation
+
 
 class GenerationFailureKind(StrEnum):
     """Operational failure classes that must never become authored text."""
 
     TIMEOUT = "timeout"
     AUTHENTICATION = "authentication"
+    PROJECT_PAUSED = "project_paused"
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
     PROVIDER_EXECUTION = "provider_execution"
     TRANSPORT = "transport"
     INVALID_RESULT = "invalid_result"
@@ -39,7 +43,9 @@ class AuthoredGeneration:
     model: str
     usage: dict[str, int]
     receipt: dict[str, Any]
+    execution_identity: dict[str, Any] | None = None
     footer: str | None = None
+    usage_observation: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -97,9 +103,47 @@ def classify_daemon_result(
             raise InvalidGenerationResult("provider returned malformed usage data")
         usage[name] = value
 
+    reasoning = raw_usage.get("reasoning_tokens")
+    if (
+        isinstance(reasoning, int)
+        and not isinstance(reasoning, bool)
+        and 0 <= reasoning <= usage["completion_tokens"]
+    ):
+        usage["reasoning_tokens"] = reasoning
+
     footer = result.get("footer")
     if footer is not None and not isinstance(footer, str):
         raise InvalidGenerationResult("governor returned a malformed status footer")
+
+    execution_identity = result.get("execution_identity")
+    if execution_identity is not None:
+        if not isinstance(execution_identity, dict):
+            raise InvalidGenerationResult("provider returned malformed execution identity")
+        required = {
+            "configured_provider_id",
+            "configured_model_id",
+            "observed_provider_id",
+            "observed_model_id",
+            "observed_status",
+        }
+        if set(execution_identity) != required:
+            raise InvalidGenerationResult("provider returned malformed execution identity")
+        if execution_identity["observed_status"] not in {"attested", "unavailable"}:
+            raise InvalidGenerationResult("provider returned malformed execution identity")
+        for name in {"configured_provider_id", "configured_model_id"}:
+            if not isinstance(execution_identity[name], str) or not execution_identity[name]:
+                raise InvalidGenerationResult("provider returned malformed execution identity")
+        for name in {"observed_provider_id", "observed_model_id"}:
+            if execution_identity[name] is not None and not isinstance(
+                execution_identity[name], str
+            ):
+                raise InvalidGenerationResult("provider returned malformed execution identity")
+        if (
+            execution_identity["observed_status"] == "attested"
+            and execution_identity["observed_provider_id"] is None
+            and execution_identity["observed_model_id"] is None
+        ):
+            raise InvalidGenerationResult("provider returned malformed execution identity")
 
     return AuthoredGeneration(
         outcome="authored",
@@ -107,5 +151,7 @@ def classify_daemon_result(
         model=model,
         usage=usage,
         receipt=receipt,
+        execution_identity=execution_identity,
         footer=footer,
+        usage_observation=validated_observation(result.get("usage_observation")),
     )

@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from gov_webui.context_budget import TokenCounter, as_messages
+from gov_webui.context_jobs import maintenance_lock
 from gov_webui.context_summary import (
     SUMMARY_PROMPT_VERSION,
     ContextPolicy,
@@ -20,12 +21,14 @@ from gov_webui.context_summary import (
     ContextSummaryStore,
     SummaryGenerator,
     SummarySections,
+    SummarySource,
     SummaryWork,
     SummaryWorkChunk,
     message_prefix_hash,
     parse_summary_sections,
     source_for,
     summary_prompt,
+    writing_source_ids,
     utc_now,
 )
 from gov_webui.session_store import ChatSession, SessionMessage
@@ -105,6 +108,21 @@ def oversized_source_message(
         if counter.count_messages(as_messages([message])) > max_tokens:
             return message
     return None
+
+
+def maintenance_source_for_prompt(session: ChatSession, messages: list[dict[str, str]]):
+    """Bind a leaf/merge call to exactly the authored messages it depends on."""
+    payload = json.loads(messages[-1]["content"])
+    ids = set()
+    for item in payload:
+        if "id" in item:
+            ids.add(item["id"])
+        else:
+            ids.update(item["source_message_ids"])
+    selected = [message for message in session.messages if message.id in ids]
+    if not selected or {message.id for message in selected} != ids:
+        raise ContextSummaryError("maintenance prompt references unknown source messages")
+    return source_for(session, selected)
 
 
 def _chunks(
@@ -206,10 +224,16 @@ class ContextMaintainer:
         compatible_configured_models: frozenset[str] | None = None,
         counter_identity: CounterIdentity | None = None,
         chunk_concurrency: int = DEFAULT_CHUNK_CONCURRENCY,
+        generation_policy: ContextPolicy | None = None,
+        generation_counter: TokenCounter | None = None,
     ) -> None:
         self.store = store
         self.policy = policy
         self.counter = counter
+        # Source selection and output compaction serve the writing route.
+        # Leaf/merge requests are sent to the separate maintenance route.
+        self.generation_policy = generation_policy or policy
+        self.generation_counter = generation_counter or counter
         self.configured_model = configured_model
         self.provider_id = provider_id
         self.model_id = model_id
@@ -221,6 +245,35 @@ class ContextMaintainer:
         )
 
     async def maintain(
+        self,
+        session: ChatSession,
+        source_messages: list[SessionMessage],
+    ) -> ContextSummary:
+        # All callers, including the operator build command, share this lock.
+        # Re-read after acquiring it: another process may have finished while
+        # this caller was waiting. Never repeat those model calls.
+        async with maintenance_lock(self.store, session.id) as waited:
+            try:
+                existing = self.store.load(session)
+            except ContextSummaryError:
+                existing = None
+            if (
+                waited
+                and existing is not None
+                and len(existing.source.covered_message_ids) >= len(source_messages)
+                and existing.generator.configured_model in self.compatible_configured_models
+                and existing.generator.prompt_version == SUMMARY_PROMPT_VERSION
+                and (
+                    self.counter_identity is None
+                    or self.counter_identity.matches(existing.generator.counter)
+                )
+                and self.counter.count_text(existing.sections.model_dump_json())
+                <= self.policy.summary_max_tokens
+            ):
+                return existing
+            return await self._maintain_locked(session, source_messages)
+
+    async def _maintain_locked(
         self,
         session: ChatSession,
         source_messages: list[SessionMessage],
@@ -293,8 +346,16 @@ class ContextMaintainer:
         # previously interleaved with generation, so a chunk that could never fit
         # was discovered only after paying for the chunks ahead of it.
         for _, chunk, _ in outstanding:
-            if self.counter.count_messages(summary_prompt(chunk)) > self.policy.application_tokens:
+            if (
+                self.generation_counter.count_messages(summary_prompt(chunk))
+                > self.generation_policy.application_tokens
+            ):
                 raise ContextTooLarge("context-maintenance source prompt exceeds its input budget")
+
+        # Record the exact validated source requirement before the first
+        # provider await. A process replacement before any chunk returns must
+        # still have a durable owner-selection witness for startup recovery.
+        self.store.save_work(work)
 
         async def summarize(
             index: int, chunk: list[SessionMessage], digest: str
@@ -303,7 +364,7 @@ class ContextMaintainer:
             if self.counter.count_text(result.content) > self.policy.summary_max_tokens:
                 raise ContextTooLarge("context-maintenance output exceeds the summary budget")
             sections = parse_summary_sections(result.content)
-            if sections.evidence_ids() - {item.id for item in chunk}:
+            if sections.evidence_ids() - writing_source_ids(chunk):
                 raise ContextSummaryError(
                     "context-maintenance output cited messages outside its source chunk"
                 )
@@ -367,6 +428,7 @@ class ContextMaintainer:
         work = work.model_copy(update={"chunks": ordered, "updated_at": utc_now()})
         self.store.save_work(work)
 
+        eligible_ids = writing_source_ids(source_messages)
         provider_id: str | None = None
         model_id: str | None = None
         completed_merges = {item.source_sha256: item for item in work.merges}
@@ -388,7 +450,7 @@ class ContextMaintainer:
                     digest = hashlib.sha256(digest_payload.encode("ascii")).hexdigest()
                     cached = completed_merges.get(digest)
                     if cached is not None and cached.message_ids == message_ids:
-                        if cached.sections.evidence_ids() - set(message_ids):
+                        if cached.sections.evidence_ids() - (set(message_ids) & eligible_ids):
                             raise ContextSummaryError(
                                 "cached context summary merge cited messages outside "
                                 "its source group"
@@ -419,7 +481,9 @@ class ContextMaintainer:
                                 cached_child is not None
                                 and cached_child.message_ids == child.message_ids
                             ):
-                                if cached_child.sections.evidence_ids() - set(child.message_ids):
+                                if cached_child.sections.evidence_ids() - (
+                                    set(child.message_ids) & eligible_ids
+                                ):
                                     raise ContextSummaryError(
                                         "cached dense child cited messages outside its source"
                                     )
@@ -427,7 +491,10 @@ class ContextMaintainer:
                                 balanced_group.append(cached_child)
                                 continue
                             prompt = _merge_prompt([child], rebalance=True)
-                            if self.counter.count_messages(prompt) > self.policy.application_tokens:
+                            if (
+                                self.generation_counter.count_messages(prompt)
+                                > self.generation_policy.application_tokens
+                            ):
                                 raise ContextTooLarge(
                                     "context-maintenance dense-child merge exceeds its input budget"
                                 )
@@ -446,7 +513,9 @@ class ContextMaintainer:
                                 max_text_chars=DENSE_CHILD_MAX_TEXT_CHARS,
                                 max_evidence_ids=DENSE_CHILD_MAX_EVIDENCE_IDS,
                             )
-                            if reduced_sections.evidence_ids() - set(child.message_ids):
+                            if reduced_sections.evidence_ids() - (
+                                set(child.message_ids) & eligible_ids
+                            ):
                                 raise ContextSummaryError(
                                     "dense-child context summary cited messages outside its source"
                                 )
@@ -472,7 +541,7 @@ class ContextMaintainer:
                         digest = hashlib.sha256(digest_payload.encode("ascii")).hexdigest()
                         cached = completed_merges.get(digest)
                         if cached is not None and cached.message_ids == message_ids:
-                            if cached.sections.evidence_ids() - set(message_ids):
+                            if cached.sections.evidence_ids() - (set(message_ids) & eligible_ids):
                                 raise ContextSummaryError(
                                     "cached balanced merge cited messages outside its source group"
                                 )
@@ -490,7 +559,10 @@ class ContextMaintainer:
                     merge_modes = (False,) if aggressive else (False, True)
                     for repair in merge_modes:
                         prompt = _merge_prompt(group, repair=repair, aggressive=aggressive)
-                        if self.counter.count_messages(prompt) > self.policy.application_tokens:
+                        if (
+                            self.generation_counter.count_messages(prompt)
+                            > self.generation_policy.application_tokens
+                        ):
                             raise ContextTooLarge(
                                 "context-maintenance merge exceeds its input budget"
                             )
@@ -505,7 +577,9 @@ class ContextMaintainer:
                                 )
                             candidate_sections = parse_summary_sections(candidate.content)
                             _validate_merged_sections(candidate_sections)
-                            if candidate_sections.evidence_ids() - set(message_ids):
+                            if candidate_sections.evidence_ids() - (
+                                set(message_ids) & eligible_ids
+                            ):
                                 raise ContextSummaryError(
                                     "merged context summary cited messages outside its source group"
                                 )

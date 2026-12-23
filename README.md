@@ -11,6 +11,8 @@ canon.
 
 _The screenshot uses a synthetic project; no private writing is included._
 
+[Research Mode](docs/RESEARCH_MODE.md) lets you look up real-world sources and save findings while keeping the same fiction conversation.
+
 ## Why use it?
 
 A long story is more than its most recent prompt. Marginalia keeps the writing,
@@ -35,44 +37,64 @@ You can:
 - compile or export Markdown and DOCX, plus a portable project archive;
 - back up and restore a workspace without turning provider failures into story.
 
-When the deployment enables durable generation, its project-level switch is
-the first control in **Project direction → Generation reliability**. It keeps
+Durable generation is part of every supported deployment. The project-level
+**Generation enabled/paused** control is visible in the application header and under
+**Project direction → Generation**. It enables or pauses generation itself; durable
+custody is no longer an optional reliability mode. Durable custody keeps
 work in custody across tab disconnects, shows an explicit indeterminate state
 while reconciliation continues, and permits an optional fallback only after a
 confirmed failure. Turning it off stops new dispatches; it does not abandon or
-synchronously reroute work already in custody.
+synchronously reroute work already in custody. A paused project disables the composer
+and presents the same authorized enable control before a prompt can be submitted.
 
 ## Install and start writing
 
-Marginalia currently runs as a local Docker appliance. The supported launcher
-keeps container details out of the normal writing workflow and stores writing
-separately from model login state.
-
-The public `v0.1.0` appliance is not yet published. After it is published,
-installation will be:
+Marginalia runs as a local, multi-service Docker Compose appliance built from
+source. Check out a versioned Marginalia release and obtain ag-ng and Docket
+source checkouts. For a fresh source installation, verify that each checkout's
+current object exactly matches the contract files before building:
 
 ```bash
-curl -fsSL https://github.com/unpingable/marginalia/releases/download/v0.1.0/install-marginalia.sh | sh
+git -C /path/to/ag-ng rev-parse HEAD
+git -C /path/to/docket rev-parse HEAD
+test "$(git -C /path/to/ag-ng rev-parse HEAD)" = "$(cat AG_NG_CONTRACT_COMMIT)"
+test "$(git -C /path/to/docket rev-parse HEAD)" = "$(cat DOCKET_CONTRACT_COMMIT)"
 ```
 
-Prerequisites will be Docker, a browser, and credentials or a local runtime for
-the model route you choose. First run guides the writer through Codex device
-authentication, creates durable local volumes, waits for the writing service,
-and opens the browser.
-
-Everyday lifecycle commands are:
+The required objects are ag-ng
+`a73c6a1653a8f056a6798ad36fd1c4dc23430968` and Docket
+`181589f910b76030b312d6478bd0ac813a630855`. Existing development worktrees may
+have a different current branch if they contain those objects; `sync-deps.sh`
+exports the exact Git objects rather than copying either working tree. Stage
+and verify them, then build every service into `marginalia:local`:
 
 ```bash
-marginalia start
-marginalia status
-marginalia stop
-marginalia doctor
+export MARGINALIA_AG_NG_SOURCE_DIR=/path/to/ag-ng
+export MARGINALIA_DOCKET_SOURCE_DIR=/path/to/docket
+./sync-deps.sh
+./start.sh
 ```
 
-Stopping or updating the appliance does not delete writing. Contributors and
-pre-release evaluators should use the source workflow in
-[Developing Marginalia](docs/DEVELOPMENT.md); release and clean-machine details
-are in [DISTRIBUTION.md](docs/DISTRIBUTION.md).
+Copy `.env.example` to the ignored `.env` and configure the NAS-backed ag-ng
+inputs described in [Provider configuration](docs/MODEL_PROVIDERS.md) before
+starting a real deployment. `./start-codex.sh` additionally performs Codex
+device login inside ag-providerd's isolated auth volume. A separately qualified
+provider deployment may record a successor runtime identity; that does not
+change this source-build contract. No unqualified prebuilt GHCR quick start is
+provided.
+
+Everyday lifecycle commands are standard Compose operations:
+
+```bash
+docker compose up -d
+docker compose ps
+docker compose logs --tail=100
+docker compose down
+```
+
+Stopping or replacing containers does not delete named-volume writing. The
+classic single-container launcher and installer fail closed because they cannot
+provide ag-ng authorization plus Docket custody.
 
 ## What the writing room keeps track of
 
@@ -104,11 +126,11 @@ generate with a hosted provider, Marginalia sends the context needed for that
 generation to the selected provider. Local storage does not imply local
 inference.
 
-Agent Governor is the governed execution boundary between Marginalia and model
-providers. It supplies context-scoped checks and authority receipts; it is not
-a promise that model output is true or good. Marginalia keeps model output
-provisional until the application has a validated authored result and can
-commit it against the exact conversation revision from which it was generated.
+ag-ng authorizes each exact provider dispatch, Docket owns attempt custody, and
+ag-providerd isolates provider credentials. That authorization is not a promise
+that model output is true or good. Marginalia keeps each response provisional
+until application acceptance atomically validates the exact conversation
+revision, canon, and project guidance from which it was generated.
 
 Provider and model setup is documented in
 [MODEL_PROVIDERS.md](docs/MODEL_PROVIDERS.md).
@@ -159,7 +181,7 @@ Further technical references:
 
 - [Architecture](ARCHITECTURE.md)
 - [API contract](docs/API.md)
-- [Agent Governor contract](AG_CONTRACT.md)
+- [ag-ng execution contract](AG_CONTRACT.md)
 - [Distribution and release](docs/DISTRIBUTION.md)
 - [Provider configuration](docs/MODEL_PROVIDERS.md)
 - [Reliability](docs/RELIABILITY.md)

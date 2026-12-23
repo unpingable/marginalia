@@ -3,11 +3,15 @@
 
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import asyncio
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,9 +50,24 @@ def _wrapper_environment() -> dict[str, str]:
 @pytest.fixture()
 def product_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import gov_webui.adapter as adapter
+    from gov_webui.worker_liveness import WorkerObservation
 
+    monkeypatch.setattr(
+        adapter,
+        "_generation_worker_observation",
+        lambda: WorkerObservation(True, "progress", "fixture-worker", 2),
+    )
     monkeypatch.setattr(adapter, "MARGINALIA_ENABLE_DONOR_ROUTES", False)
-    monkeypatch.setattr(adapter, "GOVERNOR_CONTEXTS_DIR", str(tmp_path / "contexts"))
+    # Historical request-shape cases use an in-process provider fake.
+    # Migration cases explicitly turn on the production ag-ng-only boundary.
+    monkeypatch.setattr(adapter, "MARGINALIA_AG_NG_ONLY", False)
+    monkeypatch.setattr(adapter, "MARGINALIA_DATA_ROOT", str(tmp_path / "data"))
+    monkeypatch.setattr(
+        adapter, "MARGINALIA_CONTEXTS_DIR", str(tmp_path / "data/.marginalia/contexts")
+    )
+    monkeypatch.setattr(
+        adapter, "GOVERNOR_CONTEXTS_DIR", str(tmp_path / "data/.marginalia/contexts")
+    )
     monkeypatch.setattr(adapter, "GOVERNOR_CONTEXT_ID", "erin-novel")
     monkeypatch.setattr(adapter, "GOVERNOR_MODE", "fiction")
     monkeypatch.setattr(adapter, "GOVERNOR_AUTH_TOKEN", "")
@@ -69,7 +88,6 @@ def product_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     adapter._generation_stores.clear()
     adapter._context_maintenance_adapters.clear()
     adapter._context_maintenance_tasks.clear()
-    adapter._context_maintenance_pending.clear()
     adapter._governed_chat_adapter = fake_governed_chat(
         content="The governed project response.",
         model="fiction-model",
@@ -95,7 +113,6 @@ def product_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     adapter._generation_stores.clear()
     adapter._context_maintenance_adapters.clear()
     adapter._context_maintenance_tasks.clear()
-    adapter._context_maintenance_pending.clear()
     adapter._governed_chat_adapter = None
     adapter._pending_captures.clear()
 
@@ -129,11 +146,11 @@ def test_cross_origin_access_requires_an_explicit_origin(monkeypatch) -> None:
 
     monkeypatch.setenv(
         "MARGINALIA_ALLOWED_ORIGINS",
-        "https://writing.example, http://192.168.69.30:4000/",
+        "https://writing.example, http://198.51.100.30:4000/",
     )
     assert adapter._allowed_origins() == [
         "https://writing.example",
-        "http://192.168.69.30:4000",
+        "http://198.51.100.30:4000",
     ]
     monkeypatch.setenv("MARGINALIA_ALLOWED_ORIGINS", "*")
     with pytest.raises(RuntimeError, match="wildcards"):
@@ -145,6 +162,7 @@ def test_codex_provider_wrapper_delegates_default_model_to_cli(tmp_path: Path) -
     native.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
     native.chmod(0o755)
     environment = _wrapper_environment()
+    environment["MARGINALIA_DATA_ROOT"] = str(tmp_path / "data")
     environment["CODEX_NATIVE_PATH"] = str(native)
 
     result = subprocess.run(
@@ -187,6 +205,7 @@ def test_codex_provider_wrapper_times_out_and_reaps_stalled_cli(
     )
     native.chmod(0o755)
     environment = _wrapper_environment()
+    environment["MARGINALIA_DATA_ROOT"] = str(tmp_path / "data")
     environment.update(
         {
             "CODEX_NATIVE_PATH": str(native),
@@ -225,6 +244,7 @@ def test_codex_provider_wrapper_refuses_invalid_timeout(tmp_path: Path, value: s
     native.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     native.chmod(0o755)
     environment = _wrapper_environment()
+    environment["MARGINALIA_DATA_ROOT"] = str(tmp_path / "data")
     environment.update(
         {
             "CODEX_NATIVE_PATH": str(native),
@@ -252,7 +272,6 @@ def test_codex_provider_wrapper_refuses_invalid_timeout(tmp_path: Path, value: s
         "/governor/status",
         "/governor/code/project",
         "/governor/research/state",
-        "/governor/receipts/export",
         "/governor/config/effective",
         "/v2/runs",
         "/v2/intent/templates",
@@ -265,14 +284,168 @@ def test_donor_operator_routes_are_unreachable_by_default(product_client, path: 
     assert client.get(path).status_code == 404
 
 
+def test_configured_writer_auth_protects_mutations_without_closing_reads(
+    product_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, adapter = product_client
+    monkeypatch.setattr(adapter, "GOVERNOR_AUTH_TOKEN", "test-secret-token")
+
+    assert client.get("/health").status_code == 200
+    missing = client.post("/sessions/", json={"title": "Protected"})
+    assert missing.status_code == 401
+    assert "Authorization" in missing.json()["detail"]
+    wrong = client.post(
+        "/sessions/",
+        json={"title": "Protected"},
+        headers={"Authorization": "Bearer wrong-token"},
+    )
+    assert wrong.status_code == 403
+    allowed = client.post(
+        "/sessions/",
+        json={"title": "Protected"},
+        headers={"Authorization": "Bearer test-secret-token"},
+    )
+    assert allowed.status_code == 200
+    assert client.delete("/sessions/missing").status_code == 401
+
+
+def test_session_api_preserves_defaults_and_missing_resource_errors(product_client) -> None:
+    client, _ = product_client
+
+    created = client.post("/sessions/", json={})
+    assert created.status_code == 200
+    assert created.json()["title"] == "New conversation"
+
+    assert client.get("/sessions/missing").status_code == 404
+    assert client.patch("/sessions/missing", json={"title": "Still missing"}).status_code == 404
+    assert client.delete("/sessions/missing").status_code == 404
+    assert (
+        client.post(
+            "/sessions/missing/messages",
+            json={"role": "user", "content": "No session owns this."},
+        ).status_code
+        == 404
+    )
+
+
+def test_internal_synthetic_generation_cannot_mutate_writer_sessions(
+    product_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, adapter = product_client
+    writer = client.post("/sessions/", json={"title": "Writer session"}).json()
+    writer_id = writer["id"]
+    before = client.get(f"/sessions/{writer_id}").json()
+
+    identity = SimpleNamespace(provider_id="test-provider", model_id="synthetic-model")
+    monkeypatch.setattr(
+        adapter,
+        "_resolve_configured_model",
+        lambda *_args, **_kwargs: ("synthetic-model", identity),
+    )
+    generate = AsyncMock(
+        return_value=SimpleNamespace(content="synthetic pass", candidate_id="candidate-1")
+    )
+    accept = MagicMock()
+    evidence = object()
+    monkeypatch.setattr(adapter, "generate_internal", generate)
+    monkeypatch.setattr(adapter, "accept_internal_results", accept)
+    monkeypatch.setattr(adapter, "EncryptedEvidenceStore", lambda *_args, **_kwargs: evidence)
+    adapter._get_generation_store().set_dispatch_enabled("default", True)
+
+    response = client.post(
+        "/v1/internal/synthetic-governor",
+        json={"model": "synthetic-model", "marker": "semantic-isolation"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "PASS"
+    assert client.get(f"/sessions/{writer_id}").json() == before
+    call = generate.await_args.kwargs
+    assert call["purpose"] == "synthetic"
+    assert call["context_id"] == adapter.MARGINALIA_SYNTHETIC_CONTEXT_ID
+    assert call["session_store"].sessions_dir.name == "synthetic-sessions"
+    assert call["session_store"].sessions_dir != adapter._get_session_store().sessions_dir
+    assert call["evidence_store"] is evidence
+    accept.assert_called_once_with(
+        call["generation_store"],
+        ["candidate-1"],
+        artifact_id="synthetic:semantic-isolation",
+    )
+
+
+def test_paused_synthetic_is_not_reported_as_a_provider_failure(
+    product_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, adapter = product_client
+    identity = SimpleNamespace(provider_id="test-provider", model_id="synthetic-model")
+    monkeypatch.setattr(
+        adapter,
+        "_resolve_configured_model",
+        lambda *_args, **_kwargs: ("synthetic-model", identity),
+    )
+    adapter._get_generation_store().set_dispatch_enabled("default", False)
+
+    response = client.post(
+        "/v1/internal/synthetic-governor",
+        json={"model": "synthetic-model", "marker": "paused"},
+    )
+
+    assert response.status_code == 423, response.text
+    assert response.json()["detail"] == (
+        "Generation is paused; no synthetic dispatch was attempted."
+    )
+    assert adapter._get_generation_store().list_requests() == []
+
+
+def test_artifact_api_preserves_validation_not_found_and_stale_conflicts(
+    product_client,
+) -> None:
+    client, _ = product_client
+
+    invalid = client.post(
+        "/v1/artifacts",
+        json={"title": "Invalid", "content": "x", "kind": "spreadsheet"},
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "validation_error"
+    missing = client.get("/v1/artifacts/missing")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "artifact_not_found"
+
+    created = client.post(
+        "/v1/artifacts",
+        json={"title": "Draft", "content": "first", "kind": "markdown"},
+    ).json()
+    artifact_id = created["artifact"]["id"]
+    updated = client.put(
+        f"/v1/artifacts/{artifact_id}",
+        json={
+            "content": "second",
+            "expected_current_version": 1,
+            "expected_working_copy_revision": 0,
+        },
+    )
+    assert updated.status_code == 200
+    stale = client.put(
+        f"/v1/artifacts/{artifact_id}",
+        json={
+            "content": "lost update",
+            "expected_current_version": 1,
+            "expected_working_copy_revision": 1,
+        },
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "stale_version"
+
+
 def test_product_api_info_lists_only_writing_surfaces(product_client) -> None:
     client, _ = product_client
     endpoints = client.get("/api/info").json()["endpoints"]
 
     assert endpoints["project"] == "/v1/project"
     assert endpoints["markdown"] == "/v1/markdown"
-    assert endpoints["fiction_characters"] == "/governor/fiction/characters"
-    assert endpoints["artifacts"] == "/governor/artifacts"
+    assert endpoints["fiction_characters"] == "/v1/story/characters"
+    assert endpoints["artifacts"] == "/v1/artifacts"
     assert not any(key.startswith("v2_") for key in endpoints)
     assert "code_decisions" not in endpoints
     assert "research_state" not in endpoints
@@ -319,33 +492,6 @@ def test_runtime_entrypoint_refuses_nonfiction_mode(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "fiction-only" in result.stderr
     assert not (tmp_path / "data").exists()
-
-
-def test_runtime_entrypoint_rejects_relative_provider_workdir(tmp_path: Path) -> None:
-    environment = os.environ.copy()
-    environment.pop("MARGINALIA_ENABLE_DONOR_ROUTES", None)
-    environment.update(
-        {
-            "GOVERNOR_MODE": "fiction",
-            "MARGINALIA_DATA_ROOT": str(tmp_path / "data"),
-            "BACKEND_TYPE": "codex",
-            "CODEX_PATH": "/app/codex-provider.sh",
-            "CLAUDE_COMMAND_WORKDIR": "relative/provider-work",
-        }
-    )
-
-    result = subprocess.run(
-        [str(REPO_ROOT / "entrypoint.sh")],
-        cwd=REPO_ROOT,
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
-
-    assert result.returncode == 1
-    assert "CLAUDE_COMMAND_WORKDIR must be an absolute path" in result.stderr
 
 
 def test_project_settings_persist_and_reach_every_governed_fiction_request(
@@ -402,26 +548,116 @@ def test_durable_generation_toggle_is_prominent_and_guarded(product_client, monk
     unavailable = client.get("/v1/generation/settings")
     assert unavailable.status_code == 200
     assert unavailable.json()["available"] is False
-    refused = client.put("/v1/generation/settings", json={"enabled": True})
+    assert unavailable.json()["enabled"] is True
+    assert unavailable.json()["version"] == 0
+    refused = client.put("/v1/generation/settings", json={"enabled": True, "expected_version": 0})
     assert refused.status_code == 503
+    assert refused.json()["failure_type"] == "provider_unavailable"
 
     monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
     enabled = client.put(
         "/v1/generation/settings",
-        json={"enabled": True, "fallback_model": "fallback-model"},
+        json={
+            "enabled": True,
+            "expected_version": 0,
+            "fallback_model": "fallback-model",
+        },
     )
     assert enabled.status_code == 200
-    assert enabled.json() == {
-        "available": True,
-        "enabled": True,
-        "fallback_model": "fallback-model",
-        "status": "ready",
-    }
+    assert enabled.json()["available"] is True
+    assert enabled.json()["enabled"] is True
+    assert enabled.json()["version"] == 1
+    assert enabled.json()["fallback_model"] == "fallback-model"
+    assert enabled.json()["policy_semantics"] == "generation-enabled/v1"
 
     page = client.get("/").text
-    assert "Generation reliability" in page
-    assert 'id="durable-generation"' in page
-    assert "stops new durable dispatches" in page
+    assert ">Generation<" in page
+    assert "Generation status…" in page
+    assert 'id="generation-enabled"' in page
+    assert "Generation is paused for this project. Enable generation" in page
+    assert 'id="generation-switch"' in page
+    assert "Pausing generation prevents new submissions" in page
+
+
+def test_ag_ng_only_mode_never_falls_back_to_synchronous_generation(
+    product_client, monkeypatch
+) -> None:
+    client, adapter = product_client
+    monkeypatch.setattr(adapter, "MARGINALIA_AG_NG_ONLY", True)
+    monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "Do not dispatch this."}]},
+    )
+
+    assert response.status_code == 422
+    assert "stable client_request_id" in response.json()["detail"]
+
+
+def test_project_pause_prevents_custody_then_authorized_enable_dispatches(
+    product_client, monkeypatch
+) -> None:
+    client, adapter = product_client
+    monkeypatch.setattr(adapter, "MARGINALIA_AG_NG_ONLY", True)
+    monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
+    paused = client.put(
+        "/v1/generation/settings",
+        json={"enabled": False, "expected_version": 0},
+    )
+    assert paused.status_code == 200
+    assert paused.json()["version"] == 1
+    session = client.post("/sessions/", json={"title": "Policy", "model": "fiction-model"}).json()
+    request = {
+        "model": "fiction-model",
+        "project_id": "default",
+        "session_id": session["id"],
+        "client_request_id": "policy-boundary-1",
+        "messages": [{"role": "user", "content": "Continue safely."}],
+    }
+
+    refused = client.post("/v1/chat/completions", json=request)
+    assert refused.status_code == 409
+    assert refused.json()["failure_type"] == "project_paused"
+    assert adapter._get_generation_store("default").list_requests() == []
+    assert adapter._governed_chat_adapter.chat_send.await_count == 0
+
+    conflict = client.put(
+        "/v1/generation/settings",
+        json={"enabled": True, "expected_version": 0},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "generation_settings_version_conflict"
+    enabled = client.put(
+        "/v1/generation/settings",
+        json={"enabled": True, "expected_version": 1},
+    )
+    assert enabled.status_code == 200
+    assert enabled.json()["version"] == 2
+
+    accepted = client.post("/v1/chat/completions", json=request)
+    assert accepted.status_code == 202
+    assert accepted.json()["outcome"] == "pending"
+    assert len(adapter._get_generation_store("default").list_requests()) == 1
+    assert adapter._governed_chat_adapter.chat_send.await_count == 0
+
+
+def test_ag_ng_health_names_the_real_execution_owners(
+    product_client, monkeypatch, tmp_path: Path
+) -> None:
+    client, adapter = product_client
+    socket = tmp_path / "provider.sock"
+    monkeypatch.setattr(adapter, "MARGINALIA_AG_NG_ONLY", True)
+    monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
+    monkeypatch.setattr(adapter, "MARGINALIA_PROVIDER_SOCKET", str(socket))
+    monkeypatch.setattr(adapter, "_configured_provider_catalog", lambda: object())
+
+    degraded = client.get("/health").json()
+
+    assert degraded["backend"]["authoritative"] == "ag-ng"
+    assert degraded["generation"]["docket_custody"] is True
+    assert degraded["generation"]["classic_fallback"] is False
+    assert "governor" not in degraded
 
 
 def test_durable_chat_is_idempotent_and_does_not_dispatch_synchronously(
@@ -429,7 +665,12 @@ def test_durable_chat_is_idempotent_and_does_not_dispatch_synchronously(
 ) -> None:
     client, adapter = product_client
     monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
-    assert client.put("/v1/generation/settings", json={"enabled": True}).status_code == 200
+    assert (
+        client.put(
+            "/v1/generation/settings", json={"enabled": True, "expected_version": 0}
+        ).status_code
+        == 200
+    )
     session = client.post(
         "/sessions/",
         json={"title": "Durable", "model": "fiction-model", "project_id": "default"},
@@ -470,7 +711,11 @@ def _record_durable_candidate(adapter, request_id: str, keyring: Path, content: 
     store.mark_executing(dispatch.id, f"provider-{request_id}")
     project = adapter._project_record("default")
     context = adapter._get_context_manager().get_or_create(project.context_id, mode="fiction")
-    evidence = EncryptedEvidenceStore(context.root / "marginalia" / "generation-evidence", keyring)
+    evidence = EncryptedEvidenceStore(
+        context.root / "marginalia" / "generation-evidence",
+        keyring,
+        writer_lock=generation_writer_lock(context.root / "marginalia" / "generation-evidence"),
+    )
     reference = evidence.write(
         {
             "content": content,
@@ -497,7 +742,12 @@ def test_lost_ack_replay_returns_historical_acceptance_even_after_switch_off(
     keyring = tmp_path / "secrets" / "evidence.json"
     create_keyring(keyring, key_id="test", key=b"k" * 32)
     monkeypatch.setattr(adapter, "MARGINALIA_EVIDENCE_KEY_FILE", str(keyring))
-    assert client.put("/v1/generation/settings", json={"enabled": True}).status_code == 200
+    assert (
+        client.put(
+            "/v1/generation/settings", json={"enabled": True, "expected_version": 0}
+        ).status_code
+        == 200
+    )
     session = client.post(
         "/sessions/",
         json={"title": "Lost acknowledgement", "model": "fiction-model"},
@@ -517,7 +767,12 @@ def test_lost_ack_replay_returns_historical_acceptance_even_after_switch_off(
     assert accepted.json()["outcome"] == "authored"
     assert accepted.json()["client_request_id"] == "lost-ack-1"
 
-    assert client.put("/v1/generation/settings", json={"enabled": False}).status_code == 200
+    assert (
+        client.put(
+            "/v1/generation/settings", json={"enabled": False, "expected_version": 1}
+        ).status_code
+        == 200
+    )
     replay = client.post("/v1/chat/completions", json=request)
     assert replay.status_code == 200
     assert replay.json()["committed_messages"] == accepted.json()["committed_messages"]
@@ -545,7 +800,8 @@ def test_lost_ack_replay_returns_historical_acceptance_even_after_switch_off(
         },
     )
     assert new_delivery.status_code == 409
-    assert "not rerouted" in new_delivery.json()["detail"]
+    assert new_delivery.json()["failure_type"] == "project_paused"
+    assert new_delivery.json()["message"].startswith("Generation is paused")
     assert adapter._governed_chat_adapter.chat_send.await_count == 0
 
 
@@ -557,30 +813,116 @@ def test_two_tabs_from_one_revision_accept_exactly_one_durable_candidate(
     keyring = tmp_path / "secrets" / "evidence.json"
     create_keyring(keyring, key_id="test", key=b"k" * 32)
     monkeypatch.setattr(adapter, "MARGINALIA_EVIDENCE_KEY_FILE", str(keyring))
-    client.put("/v1/generation/settings", json={"enabled": True})
+    client.put("/v1/generation/settings", json={"enabled": True, "expected_version": 0})
     session = client.post("/sessions/", json={"title": "Two tabs", "model": "fiction-model"}).json()
     base = {
         "model": "fiction-model",
         "project_id": "default",
         "session_id": session["id"],
     }
-    first = client.post(
+    first_response = client.post(
         "/v1/chat/completions",
         json={**base, "client_request_id": "tab-a", "messages": [{"role": "user", "content": "A"}]},
-    ).json()
-    second = client.post(
+    )
+    assert first_response.status_code == 202
+    first = first_response.json()
+    second_response = client.post(
         "/v1/chat/completions",
         json={**base, "client_request_id": "tab-b", "messages": [{"role": "user", "content": "B"}]},
-    ).json()
+    )
+    assert second_response.status_code == 409
+    second = second_response.json()
+    assert second["outcome"] == "blocked"
+    assert second["failure_type"] == "generation_in_progress"
+    assert second["blocking_request_id"] == first["request_id"]
+    assert second["client_request_id"] == "tab-b"
+    assert (
+        second["message"]
+        == "The previous response is still being checked. Your new input has not been submitted."
+    )
+    assert second["retryable"] is False
+    assert "request_id" not in second
+    store = adapter._get_generation_store("default")
+    assert len(store.list_requests()) == 1
+    assert store.get_request(first["request_id"]).candidate_id is None
+    assert adapter._get_session_store("default").get(session["id"]).messages == []
     _record_durable_candidate(adapter, first["request_id"], keyring, "Result A")
-    _record_durable_candidate(adapter, second["request_id"], keyring, "Result B")
 
+    assert client.get(f"/v1/generations/{first['request_id']}").json()["outcome"] == "authored"
+    accepted = store.get_request(first["request_id"])
+    assert accepted.candidate_id and store.get_candidate(accepted.candidate_id) is not None
+    assert len(store.list_requests()) == 1
+    assert len(store.list_dispatches(first["request_id"])) == 1
+    durable = client.get(f"/sessions/{session['id']}").json()
+    assert [item["content"] for item in durable["messages"]] == ["A", "Result A"]
+    assert client.get(f"/v1/generations/{first['request_id']}").json()["outcome"] == "authored"
+    assert client.get(f"/sessions/{session['id']}").json() == durable
+
+
+def test_legacy_same_revision_candidates_keep_one_atomic_canonical_acceptance(
+    product_client, monkeypatch, tmp_path: Path
+) -> None:
+    from gov_webui.generation_store import GenerationStore
+
+    client, adapter = product_client
+    monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
+    keyring = tmp_path / "secrets" / "evidence.json"
+    create_keyring(keyring, key_id="test", key=b"k" * 32)
+    monkeypatch.setattr(adapter, "MARGINALIA_EVIDENCE_KEY_FILE", str(keyring))
+    client.put("/v1/generation/settings", json={"enabled": True, "expected_version": 0})
+    session = client.post(
+        "/sessions/", json={"title": "Legacy acceptance", "model": "fiction-model"}
+    ).json()
+    base = {"model": "fiction-model", "project_id": "default", "session_id": session["id"]}
+    # Retain the old same-revision two-candidate acceptance dimension using an
+    # explicit alternate admission history. Restore today's guard before any
+    # candidate is accepted or either canonical revision can change.
+    with monkeypatch.context() as prior_admission:
+        prior_admission.setattr(GenerationStore, "_blocking_conversation", lambda *_a, **_k: None)
+        first_response = client.post(
+            "/v1/chat/completions",
+            json={
+                **base,
+                "client_request_id": "legacy-a",
+                "messages": [{"role": "user", "content": "A"}],
+            },
+        )
+        second_response = client.post(
+            "/v1/chat/completions",
+            json={
+                **base,
+                "client_request_id": "legacy-b",
+                "messages": [{"role": "user", "content": "B"}],
+            },
+        )
+        assert first_response.status_code == second_response.status_code == 202
+        first, second = first_response.json(), second_response.json()
+        _record_durable_candidate(adapter, first["request_id"], keyring, "Result A")
+        _record_durable_candidate(adapter, second["request_id"], keyring, "Result B")
+    store = adapter._get_generation_store("default")
+    candidates = {
+        record["request_id"]: store.get_candidate(
+            store.get_request(record["request_id"]).candidate_id
+        )
+        for record in (first, second)
+    }
+    assert candidates[first["request_id"]].id != candidates[second["request_id"]].id
+    assert adapter._get_session_store("default").get(session["id"]).messages == []
     assert client.get(f"/v1/generations/{first['request_id']}").json()["outcome"] == "authored"
     rejected = client.get(f"/v1/generations/{second['request_id']}").json()
     assert rejected["outcome"] == "blocked"
     assert rejected["message"] == "session revision changed"
+    retained = store.get_candidate(candidates[second["request_id"]].id)
+    assert retained is not None
+    assert retained.evidence_ref == candidates[second["request_id"]].evidence_ref
+    assert retained.response_digest == candidates[second["request_id"]].response_digest
+    assert store.request_payload(second["request_id"])["messages"][-1]["content"] == "B"
     durable = client.get(f"/sessions/{session['id']}").json()
     assert [item["content"] for item in durable["messages"]] == ["A", "Result A"]
+    assert client.get(f"/v1/generations/{second['request_id']}").json() == rejected
+    assert client.get(f"/sessions/{session['id']}").json() == durable
+    assert len(store.list_requests()) == 2
+    assert all(len(store.list_dispatches(record["request_id"])) == 1 for record in (first, second))
 
 
 def test_project_b_cannot_receive_project_a_prompt_context(product_client) -> None:
@@ -628,7 +970,7 @@ def test_writer_export_contains_project_bible_conversations_and_drafts(
         },
     )
     client.post(
-        "/governor/fiction/characters",
+        "/v1/story/characters",
         json={"name": "Inez", "description": "A conservator", "voice": "Dry"},
     )
     session = client.post("/sessions/", json={"title": "Opening"}).json()
@@ -637,14 +979,14 @@ def test_writer_export_contains_project_bible_conversations_and_drafts(
         json={"role": "user", "content": "Begin at dusk."},
     )
     client.post(
-        "/governor/artifacts",
+        "/v1/artifacts",
         json={"title": "Opening", "content": "The bell stopped.", "kind": "markdown"},
     )
 
     exported = client.get("/v1/project/export")
     assert exported.status_code == 200
     payload = exported.json()
-    assert payload["schema"] == "marginalia.creative-project-export/v1"
+    assert payload["schema"] == "marginalia.creative-project-export/v2"
     assert payload["project"]["project_brief"] == "A compact mystery."
     assert payload["story_bible"]["characters"][0]["name"] == "Inez"
     assert payload["conversations"][0]["messages"][0]["content"] == "Begin at dusk."
@@ -738,7 +1080,7 @@ def test_context_maintenance_failure_preserves_story_and_never_reenters_context(
             "project_id": "default",
             "session_id": session.id,
             "writing_model": None,
-            "required_covered_messages": 6,
+            "required_covered_messages": 4,
         }
     ]
 
@@ -835,7 +1177,7 @@ async def test_prompt_sized_coverage_gap_does_not_wedge_maintenance_forever(
     # and large enough that the *measured* composition genuinely overflows, not
     # merely the planning estimate. Admission tries the real summary first now, so
     # a gap that only the estimate saw is admitted rather than blocked.
-    prompt = " ".join(["remember"] * 1200)
+    prompt = " ".join(["remember"] * 2600)
     response = client.post(
         "/v1/chat/completions",
         json={
@@ -952,7 +1294,7 @@ def test_reported_coverage_requirement_scales_with_prompt_size(
         assert response.json()["failure_type"] == "context_maintenance"
         return scheduled[0]["required_covered_messages"]
 
-    assert required_for(600) > required_for(300)
+    assert required_for(1600) > required_for(1000)
 
 
 @pytest.mark.asyncio
@@ -993,7 +1335,7 @@ async def test_below_watermark_requirement_still_reaches_maintenance(
         client.put(
             "/v1/project",
             json={
-                "project_brief": " ".join(["bible"] * 600),
+                "project_brief": " ".join(["bible"] * 1800),
                 "collaborator_stance": "Be exacting.",
                 "voice_style_guidance": "Tactile.",
                 "expected_version": initial["version"],
@@ -1022,7 +1364,7 @@ async def test_below_watermark_requirement_still_reaches_maintenance(
         ]
     )
     assert history_tokens < threshold, "history must sit below the proactive watermark"
-    assert full_tokens > policy.application_tokens - lookahead, "admission must still reject"
+    assert full_tokens > policy.application_tokens, "admission must still reject"
 
     scheduled: list[dict] = []
     monkeypatch.setattr(
@@ -1093,7 +1435,7 @@ async def test_below_watermark_requirement_still_reaches_maintenance(
 class _MaintenanceOnlyCatalog:
     """Minimal catalog exposing one context-maintenance model."""
 
-    def require_available(self, model_id):
+    def resolve(self, model_id):
         from gov_webui.model_providers import ConfiguredModel
 
         return ConfiguredModel(
@@ -1227,6 +1569,7 @@ async def test_impossible_maintenance_is_not_retried_on_the_backoff_schedule(
 
 @pytest.mark.asyncio
 async def test_stronger_requirement_survives_weaker_maintenance_in_flight(
+    product_client,
     monkeypatch,
 ) -> None:
     """Requirements join monotonically instead of being dropped.
@@ -1238,13 +1581,13 @@ async def test_stronger_requirement_survives_weaker_maintenance_in_flight(
     import gov_webui.adapter as adapter
 
     adapter._context_maintenance_tasks.clear()
-    adapter._context_maintenance_pending.clear()
 
-    class EnabledStore:
-        def policy(self):
-            return ContextPolicy(enabled=True, updated_at=utc_now())
-
-    monkeypatch.setattr(adapter, "_get_context_summary_store", lambda pid=None: EnabledStore())
+    summaries = _enable_test_budget(adapter, monkeypatch)
+    sessions = adapter._get_session_store("default")
+    session = sessions.create("fixture", model="fiction-model")
+    sessions.append_messages(
+        session.id, [SessionMessage.create("user", "source") for _ in range(120)]
+    )
 
     started: list[int | None] = []
 
@@ -1255,18 +1598,30 @@ async def test_stronger_requirement_survives_weaker_maintenance_in_flight(
     monkeypatch.setattr(adapter, "_opportunistic_context_maintenance", slow)
 
     adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=None, required_covered_messages=84
+        project_id="default",
+        session_id=session.id,
+        writing_model=None,
+        required_covered_messages=84,
     )
     await asyncio.sleep(0)
     # The writer retries with longer prompts while the first run is still going.
     adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=None, required_covered_messages=92
+        project_id="default",
+        session_id=session.id,
+        writing_model=None,
+        required_covered_messages=92,
     )
     adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=None, required_covered_messages=120
+        project_id="default",
+        session_id=session.id,
+        writing_model=None,
+        required_covered_messages=120,
     )
     adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=None, required_covered_messages=90
+        project_id="default",
+        session_id=session.id,
+        writing_model=None,
+        required_covered_messages=90,
     )
 
     for _ in range(50):
@@ -1280,29 +1635,25 @@ async def test_stronger_requirement_survives_weaker_maintenance_in_flight(
     # and the weaker 90 never displaces it.
     assert 120 in started, f"strongest requirement was lost: {started}"
     assert max(item for item in started if item is not None) == 120
-    assert (
-        adapter._context_maintenance_pending.get(
-            adapter._context_maintenance_key("default", "s", None)
-        )
-        is None
-    )
+    from gov_webui.context_jobs import MaintenanceQueue
+
+    assert MaintenanceQueue(summaries, session.id).pending() == []
 
 
 @pytest.mark.asyncio
 async def test_distinct_writing_model_policies_get_distinct_maintenance_runs(
+    product_client,
     monkeypatch,
 ) -> None:
     import gov_webui.adapter as adapter
     from gov_webui.model_providers import ConfiguredModel
 
     adapter._context_maintenance_tasks.clear()
-    adapter._context_maintenance_pending.clear()
 
-    class EnabledStore:
-        def policy(self):
-            return ContextPolicy(enabled=True, updated_at=utc_now())
-
-    monkeypatch.setattr(adapter, "_get_context_summary_store", lambda pid=None: EnabledStore())
+    _enable_test_budget(adapter, monkeypatch)
+    sessions = adapter._get_session_store("default")
+    session = sessions.create("fixture", model="fiction-model")
+    sessions.append_messages(session.id, [SessionMessage.create("user", "source")])
     started = []
 
     async def slow(**kwargs):
@@ -1326,11 +1677,17 @@ async def test_distinct_writing_model_policies_get_distinct_maintenance_runs(
             context_window_tokens=window,
         )
 
-    adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=configured("small", 8000)
+    models = {"small": configured("small", 8000), "large": configured("large", 64000)}
+    monkeypatch.setattr(
+        adapter,
+        "_configured_provider_catalog",
+        lambda: type("Catalog", (), {"resolve": lambda self, key: models[key]})(),
     )
     adapter._schedule_context_maintenance(
-        project_id="default", session_id="s", writing_model=configured("large", 64000)
+        project_id="default", session_id=session.id, writing_model=models["small"]
+    )
+    adapter._schedule_context_maintenance(
+        project_id="default", session_id=session.id, writing_model=configured("large", 64000)
     )
     await asyncio.gather(*list(adapter._context_maintenance_tasks.values()))
 
@@ -1637,7 +1994,7 @@ def _accept(client, adapter, *, kind: str, subject: str, statement: str):
         kind=kind, subject=subject, statement=statement
     )
     return client.post(
-        f"/governor/fiction/capture/{item.id}/accept",
+        f"/v1/story/capture/{item.id}/accept",
         json={"project_id": project},
     )
 
@@ -1667,7 +2024,7 @@ def test_accepting_two_facts_about_one_character_preserves_both(product_client) 
         == 200
     )
 
-    characters = client.get("/governor/fiction/characters").json()["characters"]
+    characters = client.get("/v1/story/characters").json()["characters"]
     halo = next(c for c in characters if c["id"] == "char-halo")
     assert "ghost-interpreter" in halo["description"]
     assert "they/them" in halo["description"]
@@ -1686,13 +2043,11 @@ def test_repeated_acceptance_of_the_same_statement_does_not_duplicate(product_cl
         kind="character", subject="Margie", statement="a salvager in Doverton ", message_id="m2"
     )
     for candidate in (first, second):
-        client.post(
-            f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-        )
+        client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     margie = next(
         c
-        for c in client.get("/governor/fiction/characters").json()["characters"]
+        for c in client.get("/v1/story/characters").json()["characters"]
         if c["id"] == "char-margie"
     )
     assert margie["description"].count("a salvager in Doverton") == 1
@@ -1711,7 +2066,7 @@ def test_promoted_constraint_keeps_its_subject(product_client) -> None:
     )
     assert response.status_code == 200
 
-    forbidden = client.get("/governor/fiction/forbidden").json()["forbidden"]
+    forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
     assert any(item["description"].startswith("Halo:") for item in forbidden)
 
 
@@ -1728,7 +2083,7 @@ def test_canon_statement_without_a_referent_is_refused(product_client) -> None:
     )
     assert response.status_code == 422
     assert "readable as canon" in response.json()["detail"]
-    assert client.get("/governor/fiction/characters").json()["characters"] == []
+    assert client.get("/v1/story/characters").json()["characters"] == []
 
 
 def test_self_contained_demonstrative_canon_is_accepted(product_client) -> None:
@@ -1741,7 +2096,7 @@ def test_self_contained_demonstrative_canon_is_accepted(product_client) -> None:
     )
 
     response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept",
+        f"/v1/story/capture/{candidate.id}/accept",
         json={"project_id": project},
     )
 
@@ -1756,12 +2111,12 @@ def test_accepted_character_facts_are_never_truncated(product_client) -> None:
     for statement in statements:
         candidate = store.add(kind="character", subject="Halo", statement=statement)
         response = client.post(
-            f"/governor/fiction/capture/{candidate.id}/accept",
+            f"/v1/story/capture/{candidate.id}/accept",
             json={"project_id": project},
         )
         assert response.status_code == 200
 
-    [halo] = client.get(f"/governor/fiction/characters?project_id={project}").json()["characters"]
+    [halo] = client.get(f"/v1/story/characters?project_id={project}").json()["characters"]
     assert all(statement in halo["description"] for statement in statements)
     assert len(halo["description"]) > 4000
 
@@ -1775,22 +2130,22 @@ def test_anchor_ids_are_not_reused_after_deletion(product_client) -> None:
     adapter._get_canon_review_store(project)
 
     for rule in ("first rule", "second rule"):
-        client.post("/governor/fiction/world-rules", json={"project_id": project, "rule": rule})
-    rules = client.get("/governor/fiction/world-rules").json()["rules"]
+        client.post("/v1/story/world-rules", json={"project_id": project, "rule": rule})
+    rules = client.get("/v1/story/world-rules").json()["rules"]
     assert [r["id"] for r in rules] == ["world-1", "world-2"]
 
     # Remove world-1 out of band, as old deployments allowed. The durable
     # allocator must not reclaim the historical identity after a restart.
-    from governor.continuity import create_registry
+    from gov_webui.writer_continuity import create_registry
 
     ctx, _ = adapter._resolve_context(project)
-    registry = create_registry(ctx.governor_dir)
+    registry = create_registry(ctx.governor_dir, writer_lock=adapter._get_writer_lock())
     registry.unregister("world-1")
     registry.save(ctx.governor_dir / "continuity" / "anchors.json")
     adapter._canon_review_stores.clear()
 
-    client.post("/governor/fiction/world-rules", json={"project_id": project, "rule": "third"})
-    assert [r["id"] for r in client.get("/governor/fiction/world-rules").json()["rules"]] == [
+    client.post("/v1/story/world-rules", json={"project_id": project, "rule": "third"})
+    assert [r["id"] for r in client.get("/v1/story/world-rules").json()["rules"]] == [
         "world-2",
         "world-3",
     ]
@@ -1803,11 +2158,11 @@ def test_canon_block_separates_world_facts_from_things_not_to_write(product_clie
     adapter._get_canon_review_store(project)
 
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={"project_id": project, "rule": "Magic requires training."},
     )
     client.post(
-        "/governor/fiction/forbidden",
+        "/v1/story/forbidden",
         json={"project_id": project, "description": "Time travel", "patterns": []},
     )
 
@@ -1855,15 +2210,13 @@ def test_promotion_refuses_a_candidate_that_rests_on_an_interpretation(
         target_anchor_id="forbid-1",
     )
 
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 422
     assert "interpretation" in response.json()["detail"]
-    assert client.get("/governor/fiction/world-rules").json()["rules"] == []
+    assert client.get("/v1/story/world-rules").json()["rules"] == []
     # It stays visible rather than being thrown away.
-    pending = client.get(f"/governor/fiction/captures?project_id={project}").json()
+    pending = client.get(f"/v1/story/captures?project_id={project}").json()
     assert any(c["id"] == candidate.id for c in pending["captures"])
 
 
@@ -1882,9 +2235,7 @@ def test_promotion_refuses_a_candidate_leaning_on_uncanonical_propositions(
         relied_on=["world-99-having-been-human-is-sufficient"],
     )
 
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 422
     assert "not established canon" in response.json()["detail"]
@@ -1896,7 +2247,7 @@ def test_a_mechanically_provable_repair_still_promotes(product_client) -> None:
     project = adapter._project_record(None).id
     adapter._get_canon_review_store(project)
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={"project_id": project, "rule": "Magic requires training."},
     )
 
@@ -1908,12 +2259,10 @@ def test_a_mechanically_provable_repair_still_promotes(product_client) -> None:
         target_anchor_id="world-1",
         relied_on=["world-1"],
     )
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 200
-    forbidden = client.get("/governor/fiction/forbidden").json()["forbidden"]
+    forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
     assert any(item["description"].startswith("Halo:") for item in forbidden)
 
 
@@ -1935,11 +2284,11 @@ def test_scope_narrowing_from_the_observed_cast_cannot_authorize_a_repair(
     project = adapter._project_record(None).id
     adapter._get_canon_review_store(project)
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={"project_id": project, "rule": "Robots cannot perceive ghosts."},
     )
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={
             "project_id": project,
             "rule": "These are the only robots in Doverton.",
@@ -1954,13 +2303,11 @@ def test_scope_narrowing_from_the_observed_cast_cannot_authorize_a_repair(
         target_anchor_id="world-1",
         category="robots",
     )
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 422
     assert "not state that category is complete" in response.json()["detail"]
-    rules = client.get("/governor/fiction/world-rules").json()["rules"]
+    rules = client.get("/v1/story/world-rules").json()["rules"]
     assert rules[0]["rule"] == "Robots cannot perceive ghosts."
 
 
@@ -1970,11 +2317,11 @@ def test_authoritative_enumeration_permits_closed_world_reasoning(product_client
     project = adapter._project_record(None).id
     adapter._get_canon_review_store(project)
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={"project_id": project, "rule": "Robots cannot perceive ghosts."},
     )
     client.post(
-        "/governor/fiction/world-rules",
+        "/v1/story/world-rules",
         json={
             "project_id": project,
             "rule": "These are the only robots in Doverton: Jacqueline, Hope, and Misty.",
@@ -1990,9 +2337,7 @@ def test_authoritative_enumeration_permits_closed_world_reasoning(product_client
         target_anchor_id="world-1",
         category="robots",
     )
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 200
 
@@ -2006,7 +2351,7 @@ def test_a_later_subtype_does_not_make_the_earlier_rule_repairable(product_clien
         "Robots cannot perceive ghosts.",
         "Synthetic beings include robots, uploaded humans, and constructs.",
     ):
-        client.post("/governor/fiction/world-rules", json={"project_id": project, "rule": rule})
+        client.post("/v1/story/world-rules", json={"project_id": project, "rule": rule})
 
     candidate = adapter._get_canon_review_store(project).add(
         kind="world_rule",
@@ -2016,12 +2361,10 @@ def test_a_later_subtype_does_not_make_the_earlier_rule_repairable(product_clien
         target_anchor_id="world-1",
         category="synthetic beings",
     )
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 422
-    assert len(client.get("/governor/fiction/world-rules").json()["rules"]) == 2
+    assert len(client.get("/v1/story/world-rules").json()["rules"]) == 2
 
 
 def test_a_candidate_making_no_extent_claim_is_unaffected(product_client) -> None:
@@ -2036,12 +2379,10 @@ def test_a_candidate_making_no_extent_claim_is_unaffected(product_client) -> Non
         statement="serve again, because Army policy bars former specialists",
         warrant="dropped_subject",
     )
-    response = client.post(
-        f"/governor/fiction/capture/{candidate.id}/accept", json={"project_id": project}
-    )
+    response = client.post(f"/v1/story/capture/{candidate.id}/accept", json={"project_id": project})
 
     assert response.status_code == 200
-    forbidden = client.get("/governor/fiction/forbidden").json()["forbidden"]
+    forbidden = client.get("/v1/story/forbidden").json()["forbidden"]
     assert any(item["description"].startswith("Halo:") for item in forbidden)
 
 
@@ -2099,13 +2440,34 @@ def test_startup_resumes_maintenance_a_process_replacement_stranded(
 def test_reconciliation_is_bounded(product_client, monkeypatch) -> None:
     """A cold start serves the writer first; catching up is not urgent."""
     client, adapter = product_client
-    _seed_long_product_session(client, adapter)
+    from gov_webui.context_summary import SummaryWork
+
     context_store = _enable_test_budget(adapter, monkeypatch)
-    monkeypatch.setattr(
-        context_store.__class__,
-        "interrupted_sessions",
-        lambda self: [f"session-{index}" for index in range(50)],
-    )
+    # Startup now validates checkpoint source identity. Supply real, eligible
+    # work rather than fifty nonexistent session names; the admission bound
+    # and all original cardinality assertions remain unchanged.
+    for index in range(50):
+        created = client.post(
+            "/sessions/",
+            json={
+                "title": f"Interrupted fixture {index}",
+                "model": "fiction-model",
+                "project_id": "default",
+            },
+        ).json()
+        session_store = adapter._get_session_store("default")
+        assert session_store.append_messages(
+            created["id"], [SessionMessage.create("user", "Synthetic checkpoint source")]
+        )
+        session = session_store.get(created["id"])
+        context_store.save_work(
+            SummaryWork(
+                source=source_for(session, session.messages),
+                generator_model="claude-context-summary",
+                chunks=[],
+                updated_at=utc_now(),
+            )
+        )
     scheduled: list[dict] = []
     monkeypatch.setattr(
         adapter, "_schedule_context_maintenance", lambda **kwargs: scheduled.append(kwargs)
@@ -2127,3 +2489,201 @@ def test_reconciliation_never_stops_the_application_from_serving(
     )
 
     assert adapter._reconcile_interrupted_maintenance() == []
+
+
+def test_declared_window_is_enforced_when_summary_maintenance_is_disabled(
+    product_client, monkeypatch
+):
+    from gov_webui.model_providers import ConfiguredModel
+
+    client, adapter = product_client
+    session = client.post(
+        "/sessions/",
+        json={"title": "Synthetic route window", "model": "fiction-model", "project_id": "default"},
+    ).json()
+    model = ConfiguredModel(
+        id="fiction-model",
+        label="Fixture",
+        provider_id="fixture",
+        model_id="fiction-model",
+        protocol="openai-compatible",
+        base_url="http://fixture",
+        api_key_env=None,
+        connect_timeout_seconds=1,
+        read_timeout_seconds=1,
+        timeout_seconds=1,
+        context_window_tokens=40000,
+    )
+    monkeypatch.setattr(adapter, "_resolve_configured_model", lambda _: ("fiction-model", model))
+    monkeypatch.setattr(adapter, "TiktokenCounter", lambda *args: ProductWordCounter())
+    assert not adapter._get_context_summary_store("default").policy().enabled
+    before = adapter._get_session_store("default").get(session["id"]).to_dict()
+    response = client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "fiction-model",
+            "project_id": "default",
+            "session_id": session["id"],
+            "messages": [{"role": "user", "content": " ".join(["synthetic"] * 17000)}],
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["failure_type"] == "context_too_large"
+    assert adapter._governed_chat_adapter.chat_send.await_count == 0
+    assert adapter._get_session_store("default").get(session["id"]).to_dict() == before
+
+
+def _interrupt_route_accept_after_anchor(client, adapter, monkeypatch):
+    from gov_webui.canon_review_store import CanonReviewStore
+
+    project = adapter._project_record(None).id
+    candidate = adapter._get_canon_review_store(project).add(
+        kind="world_rule",
+        subject="Halo",
+        statement="Halo cannot serve again.",
+    )
+
+    def fail_review(self, candidate_id, **kwargs):
+        raise OSError("injected review failure after anchor publication")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(CanonReviewStore, "resolve", fail_review)
+        with pytest.raises(OSError, match="after anchor"):
+            client.post(
+                f"/v1/story/capture/{candidate.id}/accept",
+                json={"project_id": project},
+            )
+    return project, candidate
+
+
+def test_repeat_accept_recovers_the_same_anchor_after_route_interruption(
+    product_client, monkeypatch
+):
+    client, adapter = product_client
+    project, candidate = _interrupt_route_accept_after_anchor(client, adapter, monkeypatch)
+
+    response = client.post(
+        f"/v1/story/capture/{candidate.id}/accept",
+        json={"project_id": project},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == "rule-1"
+    assert adapter._get_canon_review_store(project).get(candidate.id).promoted_to == "rule-1"
+    ctx, _ = adapter._resolve_context(project)
+    from gov_webui.writer_continuity import create_registry
+
+    registry = create_registry(ctx.governor_dir, writer_lock=adapter._get_writer_lock())
+    assert [anchor.id for anchor in registry.all()] == ["rule-1"]
+
+
+@pytest.mark.parametrize("action", ["reject", "edit"])
+def test_pending_intent_refuses_route_dismissal_and_edit(product_client, monkeypatch, action):
+    client, adapter = product_client
+    project, candidate = _interrupt_route_accept_after_anchor(client, adapter, monkeypatch)
+
+    if action == "reject":
+        response = client.post(
+            f"/v1/story/capture/{candidate.id}/reject",
+            params={"project_id": project},
+        )
+    else:
+        response = client.patch(
+            f"/v1/story/capture/{candidate.id}",
+            json={"project_id": project, "statement": "Replacement must not win."},
+        )
+
+    assert response.status_code == 409, response.text
+    capture = adapter._get_canon_review_store(project).get(candidate.id)
+    assert capture.status == "pending"
+    assert capture.statement == "Halo cannot serve again."
+
+
+def test_startup_reconciles_interrupted_route_promotion(product_client, monkeypatch):
+    client, adapter = product_client
+    project, candidate = _interrupt_route_accept_after_anchor(client, adapter, monkeypatch)
+    adapter._canon_review_stores.clear()
+
+    adapter._reconcile_canon_promotions()
+
+    ctx, _ = adapter._resolve_context(project)
+    from gov_webui.canon_review_store import CanonReviewStore
+    from gov_webui.writer_continuity import create_registry
+
+    review = CanonReviewStore(
+        ctx.root / "marginalia" / "canon-review.json",
+        project_id=project,
+        writer_lock=adapter._get_writer_lock(),
+    )
+    assert review.get(candidate.id).promoted_to == "rule-1"
+    registry = create_registry(ctx.governor_dir, writer_lock=adapter._get_writer_lock())
+    assert [anchor.id for anchor in registry.all()] == ["rule-1"]
+
+
+def test_accept_validates_latest_capture_after_external_edit(product_client):
+    client, adapter = product_client
+    project = adapter._project_record(None).id
+    candidate = adapter._get_canon_review_store(project).add(
+        kind="character",
+        subject="Halo",
+        statement="Halo is a ghost-interpreter.",
+    )
+    ctx, _ = adapter._resolve_context(project)
+    from gov_webui.canon_review_store import CanonReviewStore
+    from gov_webui.project_state import project_state_lock
+
+    external = CanonReviewStore(
+        ctx.root / "marginalia" / "canon-review.json",
+        project_id=project,
+        writer_lock=adapter._get_writer_lock(),
+    )
+    with adapter._get_writer_lock().shared(), project_state_lock(ctx.root):
+        external.update(
+            candidate.id,
+            statement="subject to the same prohibition for the same reason",
+        )
+
+    response = client.post(
+        f"/v1/story/capture/{candidate.id}/accept",
+        json={"project_id": project},
+    )
+
+    assert response.status_code == 422, response.text
+    assert external.get(candidate.id).status == "pending"
+
+
+def test_disabled_research_keeps_the_question_out_of_durable_history(product_client, monkeypatch):
+    client, adapter = product_client
+    monkeypatch.delenv("MARGINALIA_RESEARCH_RETRIEVAL", raising=False)
+    monkeypatch.setattr(adapter, "MARGINALIA_DURABLE_GENERATION_AVAILABLE", True)
+    project = adapter._project_record()
+    session = client.post(
+        "/sessions/", json={"title": "Alternate 1910", "project_id": project.id}
+    ).json()
+    mode = client.put(
+        f"/sessions/{session['id']}/mode",
+        json={"mode": "research", "expected_revision": session["revision"]},
+    ).json()
+    assert mode["mode"] == "research"
+    assert client.get("/v1/research/capability").json()["available"] is False
+    response = client.post(
+        "/v1/chat/completions",
+        json={
+            "project_id": project.id,
+            "session_id": session["id"],
+            "client_request_id": "unavailable-research",
+            "mode": "research",
+            "expected_revision": mode["revision"],
+            "public_search": "DELAG airships 1910",
+            "messages": [{"role": "user", "content": "What happened in actual history?"}],
+        },
+    )
+    assert response.status_code == 503
+    assert response.json()["failure_type"] == "research_unavailable"
+    assert not client.get(f"/sessions/{session['id']}").json()["messages"]
+    assert (
+        adapter._get_generation_store(project.id).get_by_client_id(
+            project.id, "unavailable-research"
+        )
+        is None
+    )

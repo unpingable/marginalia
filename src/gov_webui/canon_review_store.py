@@ -20,15 +20,20 @@ claim from the same evidence must not reopen a question the author has closed.
 
 from __future__ import annotations
 
+from gov_webui.durable_io import PublicationUncertainError, write_json_atomic
+from gov_webui.writer_lock import WriterLock, writer_transaction
+
 import hashlib
 import json
-import os
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from gov_webui.project_state import project_state_lock
 
 
 class CanonReviewStoreError(RuntimeError):
@@ -49,6 +54,9 @@ MUTATION_ADMISSIBLE_WARRANTS: frozenset[str] = frozenset(
     {
         # The author wrote it; capture only relocates it into canon.
         "author_statement",
+        # The authenticated operator explicitly proposed a revision to an
+        # existing anchor. This remains a proposal until separately accepted.
+        "author_revision",
         # Stored canon has provably lost or altered part of its source.
         "source_omission",
         "source_truncation",
@@ -177,13 +185,26 @@ class CanonAuthorityState(BaseModel):
 class CanonReviewStore:
     """Atomic file-backed canon candidate queue for one project."""
 
-    def __init__(self, path: Path, *, project_id: str) -> None:
+    writer_path_attributes = ("path",)
+
+    def __init__(
+        self, path: Path, *, project_id: str, writer_lock: WriterLock | None = None
+    ) -> None:
+        self.writer_lock = writer_lock
         self.path = path
         self.project_id = project_id
         self._lock = threading.RLock()
         self._state = self._load_or_create()
         self.authority_path = path.with_name("canon-authority.json")
         self._authority = self._load_authority()
+
+    @contextmanager
+    def _transaction(self):
+        with project_state_lock(self.path.parent.parent):
+            with self._lock:
+                self._state = self._read_state()
+                self._authority = self._load_authority()
+                yield
 
     def _load_authority(self) -> CanonAuthorityState:
         if not self.authority_path.exists():
@@ -197,16 +218,30 @@ class CanonReviewStore:
                 f"cannot load canon authority metadata at {self.authority_path}: {exc}"
             ) from exc
 
+    @writer_transaction
     def _write_authority(self) -> None:
-        temporary = self.authority_path.with_suffix(".json.tmp")
+        self.authority_path.parent.mkdir(parents=True, exist_ok=True)
+        expected = self._authority.model_copy(deep=True)
         try:
-            with temporary.open("w", encoding="utf-8") as handle:
-                handle.write(self._authority.model_dump_json(indent=2) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.authority_path)
+            write_json_atomic(self.authority_path, expected.model_dump(mode="json"))
+        except PublicationUncertainError as exc:
+            try:
+                persisted = self._load_authority()
+            except CanonReviewStoreError as reload_error:
+                raise CanonReviewStoreError(
+                    f"cannot persist canon authority metadata at {self.authority_path}: {exc}"
+                ) from reload_error
+            if persisted == expected:
+                return
+            self._authority = persisted
+            raise CanonReviewStoreError(
+                f"cannot persist canon authority metadata at {self.authority_path}: {exc}"
+            ) from exc
         except OSError as exc:
-            temporary.unlink(missing_ok=True)
+            try:
+                self._authority = self._load_authority()
+            except CanonReviewStoreError as reload_error:
+                exc.add_note(f"authority reload also failed: {reload_error}")
             raise CanonReviewStoreError(
                 f"cannot persist canon authority metadata at {self.authority_path}: {exc}"
             ) from exc
@@ -214,11 +249,7 @@ class CanonReviewStore:
     def _fresh(self) -> CanonReviewState:
         return CanonReviewState(updated_at=_now())
 
-    def _load_or_create(self) -> CanonReviewState:
-        if not self.path.exists():
-            state = self._fresh()
-            self._write(state)
-            return state
+    def _read_state(self) -> CanonReviewState:
         try:
             return CanonReviewState.model_validate_json(self.path.read_text(encoding="utf-8"))
         except (OSError, ValidationError, json.JSONDecodeError) as exc:
@@ -226,28 +257,64 @@ class CanonReviewStore:
                 f"cannot load canon review queue at {self.path}: {exc}"
             ) from exc
 
+    def reload(self) -> None:
+        with self._lock:
+            self._state = self._read_state()
+            self._authority = self._load_authority()
+
+    def _load_or_create(self) -> CanonReviewState:
+        if not self.path.exists():
+            return self._bootstrap_state()
+        return self._load_or_create_state()
+
+    @writer_transaction
+    def _bootstrap_state(self) -> CanonReviewState:
+        return self._load_or_create_state()
+
+    def _load_or_create_state(self) -> CanonReviewState:
+        if not self.path.exists():
+            state = self._fresh()
+            self._write(state)
+            return state
+        return self._read_state()
+
+    @writer_transaction
     def _write(self, state: CanonReviewState) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
         try:
-            with temporary.open("w", encoding="utf-8") as handle:
-                handle.write(state.model_dump_json(indent=2) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
+            write_json_atomic(self.path, state.model_dump(mode="json"))
+        except PublicationUncertainError as exc:
+            try:
+                persisted = self._read_state()
+            except CanonReviewStoreError as reload_error:
+                raise CanonReviewStoreError(
+                    f"cannot persist canon review queue at {self.path}: {exc}"
+                ) from reload_error
+            if persisted == state:
+                return
+            raise CanonReviewStoreError(
+                f"cannot persist canon review queue at {self.path}: {exc}"
+            ) from exc
         except OSError as exc:
-            temporary.unlink(missing_ok=True)
             raise CanonReviewStoreError(
                 f"cannot persist canon review queue at {self.path}: {exc}"
             ) from exc
 
     def _save(self) -> None:
         self._state.updated_at = _now()
-        self._write(self._state)
+        try:
+            self._write(self._state)
+        except CanonReviewStoreError as error:
+            try:
+                self._state = self._read_state()
+            except CanonReviewStoreError as reload_error:
+                error.add_note(f"review reload also failed: {reload_error}")
+            raise
 
+    @writer_transaction
     def allocate_anchor_id(self, prefix: str, existing_ids: set[str]) -> str:
         """Reserve a monotonically increasing id before canon is written."""
-        with self._lock:
+        with self._transaction():
             numeric = [
                 int(value[len(prefix) + 1 :])
                 for value in existing_ids
@@ -262,14 +329,19 @@ class CanonReviewStore:
             self._write_authority()
             return f"{prefix}-{index}"
 
+    @writer_transaction
     def record_explicit_closure(self, anchor_id: str, category: str) -> None:
         """Record an author-confirmed category closure, never an inferred one."""
         cleaned = " ".join(category.split())
         if not cleaned:
             raise ValueError("closed category must not be empty")
-        with self._lock:
+        with self._transaction():
             self._authority.explicit_closures[anchor_id] = cleaned
             self._write_authority()
+
+    def explicit_closure_for(self, anchor_id: str) -> str | None:
+        with self._lock:
+            return self._authority.explicit_closures.get(anchor_id)
 
     def explicit_closure_anchor_ids(self, category: str) -> list[str]:
         target = " ".join(category.split()).casefold()
@@ -289,6 +361,7 @@ class CanonReviewStore:
                 if item.status != "pending"
             }
 
+    @writer_transaction
     def add(
         self,
         *,
@@ -316,7 +389,7 @@ class CanonReviewStore:
             raise ValueError(
                 "a proposal targeting an existing anchor needs a source-fidelity warrant"
             )
-        with self._lock:
+        with self._transaction():
             fingerprint = evidence_fingerprint(
                 kind=kind, subject=subject, statement=statement, target=target_anchor_id
             )
@@ -375,6 +448,7 @@ class CanonReviewStore:
         items.sort(key=lambda item: (item.created_at, item.id), reverse=True)
         return items
 
+    @writer_transaction
     def resolve(
         self,
         candidate_id: str,
@@ -382,7 +456,7 @@ class CanonReviewStore:
         status: Literal["accepted", "dismissed"],
         promoted_to: str | None = None,
     ) -> CanonReviewItem:
-        with self._lock:
+        with self._transaction():
             item = self._state.items.get(candidate_id)
             if item is None:
                 raise CanonReviewNotFoundError(f"canon review candidate not found: {candidate_id}")
@@ -394,6 +468,7 @@ class CanonReviewStore:
             self._save()
             return item.model_copy(deep=True)
 
+    @writer_transaction
     def update(
         self,
         candidate_id: str,
@@ -403,7 +478,7 @@ class CanonReviewStore:
         kind: str | None = None,
     ) -> CanonReviewItem:
         """Edit a pending suggestion before an explicit canon decision."""
-        with self._lock:
+        with self._transaction():
             item = self._state.items.get(candidate_id)
             if item is None:
                 raise CanonReviewNotFoundError(f"canon review candidate not found: {candidate_id}")

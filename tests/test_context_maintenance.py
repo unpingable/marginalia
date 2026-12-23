@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from writer_fixtures import generation_writer_lock
+
 import asyncio
 
 import json
@@ -88,7 +90,7 @@ async def test_interrupted_summary_resumes_without_repeating_completed_chunks(
 ) -> None:
     session = make_session()
     before = session.to_dict()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     first_calls = 0
 
     async def fail_second(messages, model):
@@ -144,11 +146,71 @@ async def test_interrupted_summary_resumes_without_repeating_completed_chunks(
 
 
 @pytest.mark.asyncio
+async def test_dense_ten_chunk_summary_receipts_are_reused_without_new_calls(
+    tmp_path: Path,
+) -> None:
+    """A 29-receipt summary can be a cached graph, rather than 29 new calls."""
+    session = make_session()
+    session.messages = [
+        SessionMessage.create("user", words(1_100, f"source{n}")) for n in range(10)
+    ]
+    session.message_count = len(session.messages)
+    positions = {message.id: n for n, message in enumerate(session.messages)}
+    calls: list[str] = []
+
+    async def generate(messages, model):
+        payload = json.loads(messages[-1]["content"])
+        ids = ids_from_prompt(messages)
+        if "id" in payload[0]:
+            kind = "leaf"
+            count = 10 if positions[ids[0]] < 6 else 40
+        elif len(payload) == 1:
+            kind, count = "dense_child", 28
+        else:
+            kind = "merge"
+            count = 20 if len(ids) == 2 and positions[ids[0]] in {0, 2} else 40
+        calls.append(kind)
+        sections = SummarySections(
+            narrative_recap=[
+                SummaryFact(text=f"Synthetic fact {n}", evidence_message_ids=[ids[0]])
+                for n in range(count)
+            ]
+        )
+        return SummaryModelResult(
+            content=sections.model_dump_json(),
+            usage={"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12},
+            receipt_id=f"receipt-{len(calls)}",
+        )
+
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
+    maintainer = ContextMaintainer(
+        store=store,
+        policy=maintenance_policy(),
+        counter=WordCounter(),
+        configured_model="synthetic-maintenance",
+        provider_id="fixture",
+        model_id="fixture",
+        generate=generate,
+    )
+    first = await maintainer.maintain(session, session.messages)
+    assert calls.count("leaf") == 10
+    assert calls.count("merge") == 9
+    assert calls.count("dense_child") == 10
+    assert len(first.generator.receipt_ids) == len(calls) == 29
+    before = session.to_dict()
+    repeated = await maintainer.maintain(session, session.messages)
+    assert len(calls) == 29
+    assert repeated.generator.receipt_ids == first.generator.receipt_ids
+    assert repeated.source == first.source
+    assert session.to_dict() == before
+
+
+@pytest.mark.asyncio
 async def test_checkpoint_survives_configured_alias_change_for_same_upstream(
     tmp_path: Path,
 ) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     first_calls = 0
 
     async def interrupt(messages, model):
@@ -203,7 +265,7 @@ async def test_interrupted_merge_resumes_without_repeating_completed_merges(
     session = make_session()
     session.messages.append(SessionMessage.create("assistant", words(1_100, "fourth")))
     session.message_count = len(session.messages)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = 0
 
     async def fail_second_merge(messages, model):
@@ -259,7 +321,7 @@ async def test_interrupted_merge_resumes_without_repeating_completed_merges(
 @pytest.mark.asyncio
 async def test_malformed_summary_never_becomes_eligible_context(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
 
     async def malformed(messages, model):
         return SummaryModelResult(
@@ -286,7 +348,7 @@ async def test_malformed_summary_never_becomes_eligible_context(tmp_path: Path) 
 @pytest.mark.asyncio
 async def test_summary_with_foreign_evidence_is_rejected(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
 
     async def foreign(messages, model):
         sections = SummarySections(
@@ -326,7 +388,7 @@ async def test_single_message_over_chunk_budget_never_launches_provider(
         return result_for(messages, 1)
 
     maintainer = ContextMaintainer(
-        store=ContextSummaryStore(tmp_path),
+        store=ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path)),
         policy=maintenance_policy(),
         counter=WordCounter(),
         configured_model="claude",
@@ -347,7 +409,7 @@ async def test_oversized_summary_output_is_rejected_before_persistence(
     session = make_session()
     session.messages = [SessionMessage.create("user", words(100, "source"))]
     session.message_count = 1
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
 
     async def oversized(messages, model):
         evidence_id = ids_from_prompt(messages)[0]
@@ -384,7 +446,7 @@ async def test_oversized_summary_output_is_rejected_before_persistence(
 @pytest.mark.asyncio
 async def test_expanding_summary_reuses_unchanged_source_chunks(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = 0
 
     async def generate(messages, model):
@@ -435,7 +497,7 @@ async def test_many_chunks_merge_with_bounded_hierarchical_fan_in(tmp_path: Path
             assert "no more than 60 items total" in messages[0]["content"]
         return result_for(messages, calls)
 
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     maintainer = ContextMaintainer(
         store=store,
         policy=maintenance_policy(),
@@ -503,7 +565,7 @@ async def test_dense_merge_rebalances_children_before_parent_provider_call(
         )
 
     maintainer = ContextMaintainer(
-        store=ContextSummaryStore(tmp_path),
+        store=ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path)),
         policy=maintenance_policy(),
         counter=WordCounter(),
         configured_model="claude",
@@ -526,7 +588,7 @@ async def test_interrupted_dense_rebalance_resumes_from_child_checkpoint(
         SessionMessage.create("assistant", words(1_100, "second")),
     ]
     session.message_count = len(session.messages)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     rebalance_calls = 0
 
     async def interrupted(messages, model):
@@ -597,7 +659,7 @@ async def test_interrupted_dense_rebalance_resumes_from_child_checkpoint(
 @pytest.mark.asyncio
 async def test_verbose_merge_is_rejected_before_summary_persistence(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = 0
 
     async def generate(messages, model):
@@ -643,7 +705,7 @@ async def test_verbose_merge_is_rejected_before_summary_persistence(tmp_path: Pa
 @pytest.mark.asyncio
 async def test_verbose_merge_can_recover_with_one_stricter_attempt(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = 0
     merge_attempts = 0
 
@@ -721,7 +783,7 @@ async def test_shorter_requirement_prunes_cached_work_instead_of_discarding_it(
     re-ran every provider call for no benefit.
     """
     session = _long_session(6)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
 
     def maintainer_for(counter_box):
         async def generate(messages, model):
@@ -751,7 +813,9 @@ async def test_shorter_requirement_prunes_cached_work_instead_of_discarding_it(
     assert len(summary.source.covered_message_ids) == 8
     # Leading chunks were reused, so far fewer provider calls than a cold rebuild.
     cold = [0]
-    fresh_store = ContextSummaryStore(tmp_path / "cold")
+    fresh_store = ContextSummaryStore(
+        tmp_path / "cold", writer_lock=generation_writer_lock(tmp_path / "cold")
+    )
     cold_maintainer = ContextMaintainer(
         store=fresh_store,
         policy=maintenance_policy(),
@@ -776,7 +840,7 @@ async def test_reuse_still_rejects_cached_work_whose_content_changed(
 ) -> None:
     """Prefix reuse must remain content-addressed, not id-addressed."""
     session = _long_session(6)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     first = [0]
 
     async def generate(messages, model):
@@ -842,7 +906,7 @@ async def test_summary_and_work_record_the_counter_that_sized_them(tmp_path: Pat
     from gov_webui.context_summary import CounterIdentity
 
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = [0]
 
     async def generate(messages, model):
@@ -874,7 +938,7 @@ async def test_checkpoint_is_not_reused_across_a_counter_change(tmp_path: Path) 
     from gov_webui.context_summary import CounterIdentity
 
     session = _long_session(6)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
 
     def maintainer_for(box, identity):
         async def generate(messages, model):
@@ -916,7 +980,7 @@ async def test_legacy_checkpoint_without_counter_identity_still_resumes(tmp_path
     from gov_webui.context_summary import CounterIdentity
 
     session = _long_session(6)
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     first = [0]
 
     async def generate(messages, model):
@@ -964,7 +1028,7 @@ async def test_legacy_checkpoint_without_counter_identity_still_resumes(tmp_path
 async def test_independent_chunks_run_concurrently(tmp_path: Path) -> None:
     """Leaf summaries are independent, so latency need not be chunk x round-trip."""
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     in_flight = 0
     peak = 0
     calls = 0
@@ -998,7 +1062,7 @@ async def test_independent_chunks_run_concurrently(tmp_path: Path) -> None:
 async def test_concurrency_bound_is_respected(tmp_path: Path) -> None:
     """The bound exists so maintenance cannot crowd out the writer's own turn."""
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     in_flight = 0
     peak = 0
     calls = 0
@@ -1030,7 +1094,7 @@ async def test_concurrency_bound_is_respected(tmp_path: Path) -> None:
 async def test_a_failing_batch_does_not_pay_for_later_batches(tmp_path: Path) -> None:
     """A provider that refuses one chunk must not be handed every remaining one."""
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     calls = 0
 
     async def fail_first(messages, model):
@@ -1098,7 +1162,7 @@ def test_interrupted_sessions_finds_work_without_a_summary(tmp_path: Path) -> No
     """A container replacement mid-run leaves finished chunks with nothing to
     carry them forward; reconciliation has to be able to find them."""
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     _write_work(store, session, session.messages[:2])
 
     assert store.interrupted_sessions() == [session.id]
@@ -1106,7 +1170,7 @@ def test_interrupted_sessions_finds_work_without_a_summary(tmp_path: Path) -> No
 
 def test_a_session_whose_summary_caught_up_is_not_interrupted(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     _write_work(store, session, session.messages[:2])
     store.save(
         ContextSummary(
@@ -1126,7 +1190,7 @@ def test_a_session_whose_summary_caught_up_is_not_interrupted(tmp_path: Path) ->
 
 def test_a_summary_behind_its_work_is_interrupted(tmp_path: Path) -> None:
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     _write_work(store, session, session.messages[:4])
     store.save(
         ContextSummary(
@@ -1147,7 +1211,7 @@ def test_a_summary_behind_its_work_is_interrupted(tmp_path: Path) -> None:
 def test_session_ids_survive_the_filename_round_trip(tmp_path: Path) -> None:
     """`Path.stem` yields "<id>.work" and would make every id wrong."""
     session = make_session()
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     _write_work(store, session, session.messages[:2])
 
     found = store.interrupted_sessions()
@@ -1157,7 +1221,7 @@ def test_session_ids_survive_the_filename_round_trip(tmp_path: Path) -> None:
 
 def test_unreadable_checkpoints_are_skipped_not_fatal(tmp_path: Path) -> None:
     """Reconciliation runs at startup and must not stop the app from serving."""
-    store = ContextSummaryStore(tmp_path)
+    store = ContextSummaryStore(tmp_path, writer_lock=generation_writer_lock(tmp_path))
     store.root.mkdir(parents=True, exist_ok=True)
     (store.root / "broken.work.json").write_text("{not json", encoding="utf-8")
 
@@ -1165,4 +1229,9 @@ def test_unreadable_checkpoints_are_skipped_not_fatal(tmp_path: Path) -> None:
 
 
 def test_no_context_directory_is_not_an_error(tmp_path: Path) -> None:
-    assert ContextSummaryStore(tmp_path / "absent").interrupted_sessions() == []
+    assert (
+        ContextSummaryStore(
+            tmp_path / "absent", writer_lock=generation_writer_lock(tmp_path / "absent")
+        ).interrupted_sessions()
+        == []
+    )

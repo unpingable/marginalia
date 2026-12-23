@@ -2,7 +2,12 @@
 
 Date recorded: 2026-09-06
 
-Status: **DEFERRED CAMPAIGN FUNCTION / NOT ACTIVE**
+Status: **ACTIVATED 2026-10-16 by owner approval**
+
+The original design below is preserved as context. The implemented bounded scope,
+source crosswalk, serialization, diagnostics, authority limits and rollback are
+specified in [CANON-CONTEXT-CONTRACT.md](CANON-CONTEXT-CONTRACT.md). The separate
+model-challenger campaign remains deferred; Gutenberg remains sealed by owner choice.
 
 Recording this opens no campaign, changes no module, and enables no temporal
 behaviour for any existing project. It preserves a design exposed by the canon

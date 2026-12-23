@@ -26,9 +26,8 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.11"
-  AG_CONTRACT_COMMIT: e279a94326a0a13dbe43473846b53e4c3a9b31f2
-  AG_NG_CONTRACT_COMMIT: cb85d363e2495a75f78c28fb8ce9b46af1f289c0
-  DOCKET_CONTRACT_COMMIT: c49ad8d0f26fb2a13b9dbafdde84d7abfe1f867b
+  AG_NG_CONTRACT_COMMIT: a73c6a1653a8f056a6798ad36fd1c4dc23430968
+  DOCKET_CONTRACT_COMMIT: 181589f910b76030b312d6478bd0ac813a630855
 
 jobs:
   quality:
@@ -76,12 +75,13 @@ jobs:
       - name: Checkout Marginalia
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - name: Checkout the qualified Agent Governor contract
+      # The previous-image commit exists only in the development repository; elsewhere those tests skip.
+      - name: Checkout the exact previous image
+        if: github.event.repository.private
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          repository: unpingable/agent_governor
-          ref: ${{ env.AG_CONTRACT_COMMIT }}
-          path: _agent_gov
+          ref: b46e9d3cf295af82fd6453c885cf6b03be52d3c3
+          path: _previous_image
 
       - name: Checkout the qualified ag-ng contract
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -97,14 +97,15 @@ jobs:
           ref: ${{ env.DOCKET_CONTRACT_COMMIT }}
           path: _docket
 
-      - name: Verify the Agent Governor contract
+      - name: Verify the ag-ng and Docket contracts
         run: |
-          test "$(tr -d '[:space:]' < AG_CONTRACT_COMMIT)" = "$AG_CONTRACT_COMMIT"
-          test "$(git -C _agent_gov rev-parse HEAD)" = "$AG_CONTRACT_COMMIT"
           test "$(tr -d '[:space:]' < AG_NG_CONTRACT_COMMIT)" = "$AG_NG_CONTRACT_COMMIT"
           test "$(git -C _ag_ng rev-parse HEAD)" = "$AG_NG_CONTRACT_COMMIT"
           test "$(tr -d '[:space:]' < DOCKET_CONTRACT_COMMIT)" = "$DOCKET_CONTRACT_COMMIT"
           test "$(git -C _docket rev-parse HEAD)" = "$DOCKET_CONTRACT_COMMIT"
+          if [ -d _previous_image ]; then
+            test "$(git -C _previous_image rev-parse HEAD)" = "b46e9d3cf295af82fd6453c885cf6b03be52d3c3"
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -122,9 +123,7 @@ jobs:
             -r requirements.lock \
             -r requirements-build.lock \
             -r requirements-dev.lock
-          python -m pip install --no-build-isolation --no-deps ./_agent_gov
-          python -m pip install --no-build-isolation --no-deps ./_agent_gov/libs/receipt_kernel
-          python -m pip install --no-build-isolation --no-deps ./_agent_gov/libs/receipt_v1
+          python -m pip install --no-build-isolation --no-deps ./receipt-v1
           python -m pip install --no-build-isolation --no-deps -e .
 
       - name: Controlled negative qualification fixture
@@ -144,15 +143,16 @@ jobs:
 
       - name: Run the deterministic qualification suite
         env:
-          MARGINALIA_AG_SOURCE_DIR: ${{ github.workspace }}/_agent_gov
+          PYTHONPATH: ${{ github.workspace }}/src:${{ github.workspace }}/tests
           MARGINALIA_AG_NG_SOURCE_DIR: ${{ github.workspace }}/_ag_ng
           MARGINALIA_DOCKET_SOURCE_DIR: ${{ github.workspace }}/_docket
+          MARGINALIA_PREVIOUS_IMAGE_DIR: ${{ github.event.repository.private && format('{0}/_previous_image', github.workspace) || '' }}
         run: make test
 
   browser:
     name: browser
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - name: Checkout Marginalia
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -166,11 +166,32 @@ jobs:
       - name: Install locked browser dependencies
         run: npm ci
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Cache exact Playwright browser bundle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: ""
+
+      - name: Install Chromium and Firefox
+        run: npx playwright install --with-deps chromium firefox
 
       - name: Exercise writer-facing reliability controls
         run: npm run test:browser
+
+      - name: Set up Python for real-service browser persistence
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the locked HTTP service dependencies
+        run: |
+          python -m pip install -r requirements.lock -r requirements-build.lock
+          python -m pip install --no-build-isolation --no-deps ./receipt-v1
+          python -m pip install --no-build-isolation --no-deps -e .
+
+      - name: Exercise real-service persistence through offline and restart
+        run: npm run test:browser:service
 
   container:
     name: container
@@ -179,13 +200,6 @@ jobs:
     steps:
       - name: Checkout Marginalia
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Checkout the qualified Agent Governor contract
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          repository: unpingable/agent_governor
-          ref: ${{ env.AG_CONTRACT_COMMIT }}
-          path: _agent_gov
 
       - name: Checkout the qualified ag-ng contract
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -203,22 +217,162 @@ jobs:
 
       - name: Verify all qualified contracts
         run: |
-          test "$(git -C _agent_gov rev-parse HEAD)" = "$AG_CONTRACT_COMMIT"
           test "$(git -C _ag_ng rev-parse HEAD)" = "$AG_NG_CONTRACT_COMMIT"
           test "$(git -C _docket rev-parse HEAD)" = "$DOCKET_CONTRACT_COMMIT"
 
+      - name: Set up Python for exact-companion witnesses
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-build.lock
+            requirements-dev.lock
+
+      - name: Install the exact witness contract
+        run: |
+          python -m pip install \
+            -r requirements.lock \
+            -r requirements-build.lock \
+            -r requirements-dev.lock
+          python -m pip install --no-build-isolation --no-deps ./receipt-v1
+          python -m pip install --no-build-isolation --no-deps -e .
+
       - name: Stage the exact local dependencies
         env:
-          MARGINALIA_AG_SOURCE_DIR: ${{ github.workspace }}/_agent_gov
           MARGINALIA_AG_NG_SOURCE_DIR: ${{ github.workspace }}/_ag_ng
           MARGINALIA_DOCKET_SOURCE_DIR: ${{ github.workspace }}/_docket
         run: ./sync-deps.sh
 
       - name: Build the production image
-        run: docker build --tag marginalia:ci .
+        run: |
+          docker build --tag marginalia:ci \
+            --build-arg MARGINALIA_BUILD_SHA="$GITHUB_SHA" \
+            --build-arg MARGINALIA_BUILD_TIME="$(date -u +%FT%TZ)" .
+          docker image inspect --format '{{.Id}}' marginalia:ci
+
+      - name: Set up Node for Compose browser qualification
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Cache exact Playwright browser bundle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-research-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: ""
+
+      - name: Exercise Research Mode through the built Compose appliance
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          tools/playwright/service/research-compose.sh marginalia:ci
 
       - name: Smoke the built image
         run: |
           docker run --rm --entrypoint python3 marginalia:ci -c \
-            'import fiction_governor, governor, gov_webui, receipt_kernel, receipt_v1'
+            'import importlib.metadata as m; import gov_webui, receipt_v1; names={d.metadata["Name"].lower() for d in m.distributions()}; assert "agent-governor" not in names and "receipt-kernel" not in names'
           docker run --rm --entrypoint /opt/codex/codex marginalia:ci --version
+          docker run --rm --entrypoint /usr/local/bin/ag-providerd marginalia:ci --help
+          docker run --rm --entrypoint /usr/local/bin/ag-providerctl marginalia:ci --help
+          docker run --rm --entrypoint /usr/local/bin/docket marginalia:ci --help
+
+      - name: Exercise privileged ownership fixtures in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --tag marginalia-ci-ownership -f - . <<'DOCKERFILE'
+          FROM marginalia:ci
+          COPY requirements.lock requirements-build.lock requirements-dev.lock /tmp/
+          RUN pip install --no-cache-dir -r /tmp/requirements-dev.lock
+          DOCKERFILE
+          docker run --rm --init --network none --user root \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            --env HOME=/tmp \
+            --env PYTHONPATH=/workspace/src:/workspace/tests \
+            --env PYTHONDONTWRITEBYTECODE=1 \
+            --volume "$PWD:/workspace:ro" \
+            --workdir /workspace \
+            marginalia-ci-ownership \
+            python3 -m pytest -q -p no:cacheprovider \
+            'tests/test_controller_fact_custody.py::test_existing_invalid_fact_refuses_without_staging_or_replacement[wrong_owner]' \
+            'tests/test_writer_protocol_review.py::test_registry_refuses_untrusted_records[owner-reader]' \
+            'tests/test_writer_protocol_review.py::test_registry_refuses_untrusted_records[owner-writer]'
+
+      - name: Run exact ag-ng and Docket custody witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="$(docker create marginalia:ci)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          mkdir -p .qualified-bin
+          docker cp "$cid:/usr/local/bin/ag-loopctl" .qualified-bin/ag-loopctl
+          docker cp "$cid:/usr/local/bin/docket" .qualified-bin/docket
+          chmod 0755 .qualified-bin/ag-loopctl .qualified-bin/docket
+          PYTHONPATH="$PWD/src:$PWD/tests" \
+          MARGINALIA_TEST_AG_LOOPCTL="$PWD/.qualified-bin/ag-loopctl" \
+          MARGINALIA_TEST_DOCKET="$PWD/.qualified-bin/docket" \
+            timeout --signal=TERM --kill-after=5s 120s \
+              python -m pytest -q tests/test_generation_companion_processes.py
+
+      - name: Run exact provider policy witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="$(docker create marginalia:ci)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          mkdir -p .qualified-bin
+          docker cp "$cid:/usr/local/bin/ag-providerd" .qualified-bin/ag-providerd
+          docker cp "$cid:/usr/local/bin/ag-providerctl" .qualified-bin/ag-providerctl
+          chmod 0755 .qualified-bin/ag-providerd .qualified-bin/ag-providerctl
+          python_bin="$(command -v python)"
+          sudo env \
+            PYTHONPATH="$PWD/src:$PWD/tests" \
+            MARGINALIA_TEST_AG_PROVIDERD="$PWD/.qualified-bin/ag-providerd" \
+            MARGINALIA_TEST_AG_PROVIDERCTL="$PWD/.qualified-bin/ag-providerctl" \
+            timeout --signal=TERM --kill-after=5s 120s \
+              "$python_bin" -m pytest -q tests/test_provider_policy_companion_processes.py
+
+      - name: Run exact provider credential-refusal witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="$(docker create marginalia:ci)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          mkdir -p .qualified-bin
+          docker cp "$cid:/usr/local/bin/ag-providerd" .qualified-bin/ag-providerd
+          docker cp "$cid:/usr/local/bin/ag-providerctl" .qualified-bin/ag-providerctl
+          chmod 0755 .qualified-bin/ag-providerd .qualified-bin/ag-providerctl
+          python_bin="$(command -v python)"
+          sudo env \
+            PYTHONPATH="$PWD/src:$PWD/tests" \
+            MARGINALIA_TEST_AG_PROVIDERD="$PWD/.qualified-bin/ag-providerd" \
+            MARGINALIA_TEST_AG_PROVIDERCTL="$PWD/.qualified-bin/ag-providerctl" \
+            timeout --signal=TERM --kill-after=5s 120s \
+              "$python_bin" -m pytest -q tests/test_provider_credential_refusal_companion_processes.py
+
+      - name: Retain requested Compose candidate
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compose-candidate]')
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/marginalia-candidate"
+          tag="marginalia:$GITHUB_SHA"
+          docker tag marginalia:ci "$tag"
+          cd "$RUNNER_TEMP/marginalia-candidate"
+          docker image inspect --format '{{.Id}}' "$tag" > image-id.txt
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+          docker save "$tag" | gzip -1 > appliance.tar.gz
+          sha256sum appliance.tar.gz > SHA256SUMS
+
+      - name: Upload requested Compose candidate
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compose-candidate]')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: marginalia-compose-${{ github.sha }}
+          path: ${{ runner.temp }}/marginalia-candidate
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error

@@ -1,0 +1,16 @@
+# Bounded application-only repair: retain the exact qualified companions/runtime.
+ARG QUALIFIED_BASE=marginalia:synthetic-user-closure-20260921-candidate
+FROM ${QUALIFIED_BASE}
+WORKDIR /app
+COPY pyproject.toml README.md AG_CONTRACT.md ./
+COPY src/ src/
+RUN pip install --no-cache-dir --no-build-isolation --no-deps .
+ARG MARGINALIA_BUILD_SHA=unknown
+ARG MARGINALIA_BUILD_TIME=unknown
+ARG MARGINALIA_IMAGE_REF=unknown
+LABEL org.opencontainers.image.revision="${MARGINALIA_BUILD_SHA}" \
+      org.opencontainers.image.created="${MARGINALIA_BUILD_TIME}" \
+      org.opencontainers.image.ref.name="${MARGINALIA_IMAGE_REF}"
+ENV MARGINALIA_BUILD_SHA="${MARGINALIA_BUILD_SHA}" \
+    MARGINALIA_BUILD_TIME="${MARGINALIA_BUILD_TIME}" \
+    MARGINALIA_IMAGE_REF="${MARGINALIA_IMAGE_REF}"
